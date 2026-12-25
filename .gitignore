@@ -1,4 +1,4 @@
-# OS / editor cruft
+# OS and editors
 .DS_Store
 Thumbs.db
 desktop.ini
@@ -6,10 +6,9 @@ desktop.ini
 .idea/
 .vscode/
 
-# Local test output from running the skills in this repo
+# Left over from trying the skills in this folder
 /docs/
+/work/
+/jobs/
 /CLAUDE.md
-/CHANGELOG.md
 /.claude/
-*_BRIEF.md
-

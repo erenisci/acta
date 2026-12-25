@@ -1,7 +1,8 @@
 {
   "name": "acta",
-  "description": "The engineering memory for Claude Code — generates living docs + a CLAUDE.md brain Claude reads before it writes, and keeps design, business & legal in sync with your code.",
-  "version": "0.4.0",
+  "displayName": "acta",
+  "version": "1.0.0",
+  "description": "Project memory for Claude Code: a small index Claude reads before it works, documents that stay true, and one place for everything your agents produce.",
   "author": {
     "name": "erenisci",
     "url": "https://github.com/erenisci"
@@ -9,12 +10,5 @@
   "homepage": "https://github.com/erenisci/acta",
   "repository": "https://github.com/erenisci/acta",
   "license": "MIT",
-  "keywords": [
-    "claude-code",
-    "documentation",
-    "engineering-memory",
-    "living-documentation",
-    "adr",
-    "design-system"
-  ]
+  "keywords": ["project-memory", "documentation", "subagents", "decision-records", "context-engineering"]
 }

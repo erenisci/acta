@@ -1,0 +1,17 @@
+{
+  "description": "Keeps the final report of every agent in the project's work/log folder.",
+  "hooks": {
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/acta.mjs", "hook"],
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
+}
