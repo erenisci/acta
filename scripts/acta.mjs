@@ -110,6 +110,14 @@ function settings(root) {
 
 const workDir = (root) => path.join(root, settings(root).work);
 
+// The rule file is the one thing in the work folder that git keeps. Without it, a clone would commit the notes.
+const IGNORE = "# Working notes and agent logs stay on this computer. Keep this file in git, so that this is true in every clone.\n# Delete it to keep the notes in git as well.\n*\n!.gitignore\n";
+
+function openWork(root) {
+  // Only for a folder that is not there yet: somebody who deleted the rule wants to share the notes.
+  if (!exists(workDir(root))) write(path.join(workDir(root), ".gitignore"), IGNORE);
+}
+
 function describe(root, file) {
   const { data, body } = frontmatter(read(file));
   const heading = /^#\s+(.+)$/m.exec(body);
@@ -211,7 +219,7 @@ export function init(root, { language, work } = {}) {
   }
   const ignore = path.join(root, folder, ".gitignore");
   if (!known && !exists(ignore)) {
-    write(ignore, "# Working notes and agent logs stay on this computer.\n# Delete this file to keep them in git.\n*\n");
+    write(ignore, IGNORE);
     made.push(`${folder}/`);
   }
   write(indexFile(root), buildIndex(root));
@@ -222,6 +230,7 @@ export function init(root, { language, work } = {}) {
 export function newJob(root, name, now = new Date()) {
   const slug = slugify(name);
   if (!slug) throw new Error("Give the job a name: job <name>");
+  openWork(root);
   const base = `${today(now)}-${slug}`;
   let folder = base;
   for (let n = 2; exists(path.join(workDir(root), folder)); n++) folder = `${base}-${n}`;
@@ -245,6 +254,7 @@ const SECRET = /(AKIA[0-9A-Z]{16}|AIza[\w-]{35}|gh[pousr]_\w{36,}|github_pat_\w{
 const redact = (text) => text.replace(SECRET, "[secret removed]");
 
 export function log(root, { agent, text, id = "" }, now = new Date()) {
+  openWork(root);
   const clean = redact(text || "").trim();
   const month = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
   const stamp = `${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;

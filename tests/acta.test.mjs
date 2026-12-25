@@ -183,7 +183,48 @@ test("the last sync is remembered", () => {
   assert.equal(findRoot(path.join(root, "docs")), path.resolve(root));
   git("commit", "-am", "two");
   assert.match(messages(root).join("\n"), /info docs\/index\.md: 1 commit\(s\) since the last sync/);
-  assert.equal(execFileSync("git", ["-C", root, "ls-files", "work"], { encoding: "utf8" }), "", "work stays out of git");
+  assert.equal(execFileSync("git", ["-C", root, "ls-files", "work"], { encoding: "utf8" }), "work/.gitignore\n", "work stays out of git");
+});
+
+test("work stays out of git in a clone too", () => {
+  const root = project();
+  const git = (cwd, ...args) => execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const clone = () => {
+    const copy = path.join(project(), "copy");
+    git(root, "clone", root, copy);
+    return copy;
+  };
+  const staged = (cwd) => {
+    git(cwd, "add", "-A");
+    return git(cwd, "diff", "--cached", "--name-only").trim();
+  };
+  git(root, "init");
+  init(root);
+  git(root, "add", "-A");
+  git(root, "commit", "-m", "one");
+  assert.equal(git(root, "ls-files", "work").trim(), "work/.gitignore", "the rule itself travels with the project");
+  const first = clone();
+  log(first, { agent: "coder", text: "private" }, NOW);
+  assert.equal(staged(first), "");
+
+  // Somebody committed everything except the rule: the first job or report brings it back.
+  git(root, "rm", "--cached", "work/.gitignore");
+  git(root, "commit", "-m", "two");
+  for (const use of [(r) => log(r, { agent: "coder", text: "private" }, NOW), (r) => newJob(r, "Login", NOW)]) {
+    const copy = clone();
+    use(copy);
+    assert.equal(staged(copy), "work/.gitignore");
+  }
+});
+
+test("somebody who deletes the rule to share the work folder keeps it that way", () => {
+  const root = project();
+  init(root);
+  fs.rmSync(path.join(root, "work/.gitignore"));
+  init(root);
+  log(root, { agent: "coder", text: "shared" }, NOW);
+  newJob(root, "Login", NOW);
+  assert.equal(fs.existsSync(path.join(root, "work/.gitignore")), false);
 });
 
 test("names from any language become plain file names", () => {

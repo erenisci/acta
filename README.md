@@ -95,7 +95,7 @@ An agent does not see your conversation, and it does not see other agents. With 
 
 The log needs no agent to remember it. When one finishes, a hook saves its last message under `work/log/`. Text that looks like a known kind of access key is taken out first. The log is a file on your computer. acta sends nothing anywhere.
 
-`work/` ignores itself in git. To share it, delete `work/.gitignore`.
+Git ignores everything in `work/` except `work/.gitignore`. Commit that file, so that the notes stay private in every clone. To share them, delete it.
 
 ## What it does not do
 
