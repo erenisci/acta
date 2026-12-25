@@ -1,4 +1,3 @@
-# Acta contract & skill instructions — keep formatting stable.
-# (Wide catalog data and skill prose must not be reflowed/realigned by a formatter.)
-acta/
+# Prompts and templates. A formatter must not reflow them.
+format/
 skills/

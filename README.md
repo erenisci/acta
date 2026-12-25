@@ -1,222 +1,127 @@
 <div align="center">
 
-# Acta
+<img src=".claude-plugin/icon.png" width="96" height="96" alt="">
 
-### The engineering memory for Claude Code.
+# acta
 
-Acta turns [Claude Code](https://claude.com/claude-code) into a one-person engineering team that
-**remembers every decision** — and reads that memory before it writes the next line.
+**Project memory for Claude Code.**
 
-_Build software that remembers itself._
+Claude knows what was decided, opens only the documents it needs,<br>
+and keeps everything your agents produce in one place.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE)
-[![Claude Code](https://img.shields.io/badge/Claude%20Code-skills-black)](https://claude.com/claude-code)
-[![PRs welcome](https://img.shields.io/badge/PRs-welcome-black.svg)](#contributing)
+[![test](https://github.com/erenisci/acta/actions/workflows/test.yml/badge.svg)](https://github.com/erenisci/acta/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE)
 
 </div>
 
 ---
 
-## The problem
+A new session has forgotten why you chose Postgres. It rebuilds the feature you took out last month. And if you work with several agents, their findings are scattered over chats that nobody can open again.
 
-You ship fast with AI — then the context evaporates. Next session Claude has forgotten why you chose Postgres,
-`PRD_final2.md` contradicts the code, and every rule you wrote is a prompt you babysit forever.
-
-## The idea
-
-Acta gives your project a **living memory** and wires it into a `CLAUDE.md` **brain** that Claude auto-loads
-every session:
-
-```
-code change → /acta:track → docs updated → brain updated → next session Claude knows
-```
-
-- 📝 **Generated, not hand-written** — Acta writes the docs from your project.
-- 🔄 **Always in sync** — `acta:track` keeps them current, so they never rot.
-- 🧠 **Always loaded** — the brain is read before every decision, not a file you _hope_ gets used.
-- 🎯 **Acts senior** — Claude behaves like a tech lead, not a code vending machine.
-- 💡 **Suggests the next step** — at each checkpoint it recommends the right move (sync docs, security review, legal re-review) — in the right place, never nagging.
-- 🌍 **Your language** — write the docs in English, Turkish, Japanese… you pick; Claude keeps them there.
-
-> **Not a rules file.** A hand-written rules file is a static prompt applied unevenly. Acta is a memory system
-> that grows with the code.
-
----
-
-## How it works
-
-```mermaid
-flowchart LR
-    A["/acta:init"] --> B["you fill<br/>the brief"]
-    B --> C["/acta:build"]
-    C --> D["build<br/>features"]
-    D --> E["/acta:track"]
-    E -->|"sync docs, in place"| D
-    F["existing<br/>codebase"] --> G["/acta:adopt"]
-    G -->|"backfill missing docs"| D
-```
-
-| Skill               | When                   | What it does                                                     |
-| ------------------- | ---------------------- | ---------------------------------------------------------------- |
-| **`/acta:init`**    | project start          | Creates a short intake you fill with a simple sign language.     |
-| **`/acta:build`**   | after the brief        | Detects the project type → fitting docs + the `CLAUDE.md` brain. |
-| **`/acta:track`**   | after finishing work   | Brings **all** relevant docs to the current state — no bloat.    |
-| **`/acta:adopt`**   | existing code, no docs | Backfills only the **missing** docs. **Never overwrites.**       |
-| **`/acta:audit`**   | anytime                | Read-only check that the docs still match the code.              |
-| **`/acta:preview`** | after a UI change      | **Shows** the running app in chat — a screenshot per viewport.   |
-
----
-
-## The brain
-
-`acta:build` writes this to the top of `CLAUDE.md` — **what Claude reads before it writes:**
-
-```markdown
-<!-- acta:index:start -->
-
-## How I work in this project
-
-I work as a senior engineer wearing every hat this one-person project needs (PM, architect,
-full-stack, DevOps, security, QA, tech lead). For any non-trivial task: analyze → simplest
-solution that fits → check security & performance → define tests → update the docs → self-review.
-
-- Right-size. Never add DDD/CQRS/microservices without a real need.
-- Decide, then justify — record why / alternatives / long-term impact as an ADR.
-- Unknown stays `TBD` — never fabricate. Read the relevant doc before writing.
-- Recommend the next step — after a chunk / before a commit, suggest the fitting move.
-- Write docs in this project's language; talk to me in mine.
-
-## Project documentation index
-
-- Product → PRD, Roadmap
-- Code & architecture → Structure, Coding standards, ADRs
-- Ops & security → Deployment, Env vars
-<!-- acta:index:end -->
-```
-
-That block is why the memory is **active**, not a passive index: every session Claude works from your
-decisions instead of guessing.
-
----
-
-## What you get
-
-Point `/acta:build` at a project and Acta lays down a **fitting doc tree** — never every possible file:
-
-```text
-CLAUDE.md            # the brain, auto-loaded every session
-.claude/acta.md      # registry: project profile + which docs exist
-docs/
-├─ README.md         # index of everything
-├─ progress.md
-├─ product/          prd.md · roadmap-vision.md · requirements-functional.md
-├─ architecture/     overview.md · adr/0001-initial-architecture.md
-├─ engineering/      project-structure.md · coding-standards.md · git-workflow.md
-├─ operations/       deployment.md · env-vars.md
-└─ ai/               ai-context.md
-```
-
-**Type-aware:** an LLM app also gets `docs/llm/…`, a game `docs/game/…`, a fintech app `docs/fintech/…`.
-
-It picks from **six core disciplines** (product · project · code · quality · ops · ai) plus a matching
-**domain pack** — `ml`, `llm`, `security`, `data`, `game`, `hardware`, `web3`, `devops`, `robotics`, `xr`,
-`fintech`, `scientific`, `media`, `geospatial`. You choose which disciplines, and how deep. See
-[`acta/doc-catalog.md`](acta/doc-catalog.md) for the full contract.
-
----
-
-## Beyond the docs
-
-Three optional layers ship your product off the **same** source of truth:
-
-🎨 **Design** — `/acta:design` · `/acta:design-prompt`
-A **tiered senior-designer doc-base**: brand, design-principles, design-system, `tokens.md`, messaging, components —
-and, deeper, typography/color/spacing/motion/accessibility plus **DDR** design-decision records. From it, real
-generated design (landing, logo, deck, ads) and scope-locked [Claude Design](https://claude.ai/design) prompts. Wired
-into the brain so Claude follows your tokens; `/acta:track` keeps it in sync. UI projects also get a root
-**`DESIGN.md`** in Google's open [DESIGN.md format](https://github.com/google-labs-code/design.md), derived from
-`tokens.md`, so other agents and design tools (Stitch, impeccable, Cursor) apply the same identity; `/acta:audit`
-checks it against the tokens and the spec.
-
-💰 **Business** — `/acta:business`
-An **iterative** modeling partner (not a one-shot): pricing, unit economics (LTV / CAC / margin), and
-best/base/worst projections with your real numbers. It sanity-checks every change before you commit to it.
-
-⚖️ **Legal** — `/acta:legal` · `/acta:legal-brief`
-**Region-aware** briefs (KVKK, GDPR, CCPA, PIPL, APPI…): it warns _you_ about the risks and briefs a
-_lawyer_ with the facts — but **never writes binding legal text**, and always says _get a lawyer_.
-`/acta:legal-brief` consolidates everything into one document to take to that lawyer, and `/acta:track` flags a
-re-review whenever a change (new cookie, vendor, market) shifts your legal exposure.
-
-> 🔒 Pricing and legal are sensitive, so `acta:build` git-ignores `docs/business/` + `docs/legal/` by default.
-> Claude still reads them locally — they just never leak to a public repo.
-
----
-
-## The brief sign language
-
-Filling the brief, any field can be a single symbol instead of an answer:
-
-| You write  | Means                                             |
-| ---------- | ------------------------------------------------- |
-| plain text | I know this — use it as-is                        |
-| **`?`**    | _Suggest one for me_ — Acta proposes, you confirm |
-| **`-`**    | _Skip_ — unknown or N/A; don't ask                |
-| _(blank)_  | A real gap — Acta will ask                        |
-
----
+acta gives a project a memory in plain Markdown files, inside your repository.
 
 ## Install
 
-Acta is a **Claude Code plugin.** Add the marketplace and install it — either from inside Claude Code:
+In Claude Code:
 
 ```
 /plugin marketplace add erenisci/acta
 /plugin install acta@acta
 ```
 
-…or from your terminal (use this if `/plugin` isn't available in your environment):
+Start a new session, then type `/acta:start` in your project. Needs [Node.js](https://nodejs.org) 18 or newer.
 
-```bash
-claude plugin marketplace add erenisci/acta
-claude plugin install acta@acta
+## Four commands
+
+| Command | When | What happens |
+| - | - | - |
+| `/acta:start` | once | Sets up the memory, for a new project or from existing code |
+| `/acta:job` | before you hand work to agents | Opens a folder with a brief, and closes it with a result |
+| `/acta:sync` | after finished work | Brings the documents it affects up to date |
+| `/acta:check` | whenever you doubt them | Compares documents with the code. Changes nothing. |
+
+You rarely have to type them. Claude calls them when they fit.
+
+## What it looks like
+
+```text
+CLAUDE.md                     six short rules, loaded in every session
+docs/
+├─ index.md                   one line for each document, generated
+├─ status.md                  now, next, blocked, open questions
+├─ product.md                 what it is, and what it will not be
+├─ architecture.md            the parts, and how they talk
+├─ specs/chat.md              how one feature behaves
+├─ decisions/0001-godot.md    one decision, why, and what was not chosen
+└─ research/room-tone.md      findings that later work builds on
+work/                         the workshop, not in git
+├─ 2026-12-25-login-screen/
+│  ├─ brief.md                what was asked, what is settled
+│  ├─ researcher.md           notes of one agent
+│  ├─ review-1.md             each review round
+│  └─ result.md               what was made, and where it is
+└─ log/
+   ├─ 2026-12.md              one line for each finished agent
+   └─ 2026-12/                their full reports
 ```
 
-The `acta:*` skills register immediately (start a new session if needed). Verify with `claude plugin list`,
-and update anytime with `claude plugin marketplace update acta`.
+Documents appear when there is something to write. The complete rules are in [`format/layout.md`](format/layout.md).
 
-## Quick start
+## Why it stays small
 
-```
-# New project
-/acta:init           # creates PROJECT_BRIEF.md — fill it (? = suggest, - = skip)
-/acta:build          # detects type → docs/ + CLAUDE.md brain
-# … build features …
-/acta:track          # keeps every doc current, in one command
+Long instruction files do not help. In [one study](https://arxiv.org/abs/2602.11988), generated context files raised the cost by more than 20% without making agents more successful. So acta loads as little as possible, and one level leads to the next:
 
-# Existing codebase, no docs
-/acta:adopt          # generates only the missing docs, never overwrites
+```mermaid
+flowchart LR
+    A["CLAUDE.md<br/>always"] --> B["docs/index.md<br/>before a change"]
+    B --> C["the one or two<br/>documents that match"]
+    D["work/"] -. "/acta:sync moves<br/>what must last" .-> C
 ```
 
----
+Measured on a real project with 45 documents, first made with acta 0.4 (1 token counted as 4 characters):
 
-## Philosophy
+| | Tokens |
+| - | -: |
+| All documents | 90,700 |
+| The index | 1,900 |
+| The block in `CLAUDE.md`, 0.4 | 771 |
+| The block in `CLAUDE.md`, 1.0 | 188 |
 
-- Documentation is code.
-- AI reads before it writes.
-- Docs evolve with the project — or they're lies.
-- Unknown stays `TBD`, never fabricated.
-- Every engineering decision is traceable.
-- Right-size for a solo builder, not a 50-person company.
+Whatever a script can do is done by a script: building the index, numbering decisions, finding dead links, writing the agent log.
 
-> The value isn't the code — every model writes code. It's the **judgment**: the right architecture, less
-> complexity, foreseen risk, and a traceable _why_ behind every change. Optimize for decisions, not keystrokes.
+## Working with agents
+
+An agent does not see your conversation, and it does not see other agents. With acta they hand work to each other through the job folder: the brief says what to do, notes carry the findings, reviews say what is missing.
+
+The log needs no agent to remember it. When one finishes, a hook saves its last message under `work/log/`. Text that looks like a known kind of access key is taken out first. The log is a file on your computer. acta sends nothing anywhere.
+
+Git ignores everything in `work/` except `work/.gitignore`. Commit that file, so that the notes stay private in every clone. To share them, delete it.
+
+## What it does not do
+
+- It does not make Claude obey. Rules in `CLAUDE.md` are advice. If something must never happen, use a [hook](https://code.claude.com/docs/en/hooks) or a permission rule.
+- It does not know whether a document is true. `/acta:check` compares, you decide.
+- It does not design, review code, or give legal advice.
+
+## Coming from 0.x
+
+Type `/acta:start`. It finds the old files, keeps your documents where they are, and asks before anything is deleted.
+
+| Before | Now |
+| - | - |
+| `init`, `build`, `adopt` | `start` |
+| `track` | `sync` |
+| `audit` | `check` |
+| `design`, `design-prompt`, `preview`, `business`, `legal`, `legal-brief` | removed |
+
+To stay on the old version, use [commit `06621bf`](https://github.com/erenisci/acta/tree/06621bf44487feda973027dea436a25157863999).
 
 ## Contributing
 
-Issues and PRs welcome — new templates, discipline/pack coverage, and stack detectors especially.
-Every doc Acta writes follows the contract in [`acta/doc-catalog.md`](acta/doc-catalog.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+Reading a catalogue before a change and updating it afterwards, and keeping a record of removed features, are ideas acta shares with [source-of-truth](https://github.com/ngocquang/source-of-truth).
 
 ## License
 
-[MIT](LICENSE) © erenisci
+[MIT](LICENSE)
