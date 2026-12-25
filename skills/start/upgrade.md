@@ -3,7 +3,7 @@
 The old version made many documents, kept a registry in `.claude/acta.md` and a scratchpad in `SCRATCH.md`. The new one needs none of that. Old documents keep working where they are, so nothing has to move.
 
 1. The project must be in git with nothing uncommitted. If not, say so and wait.
-2. If the root `CLAUDE.md` holds the old block, `acta init` replaces exactly that block. The language is in the registry.
+2. If the root `CLAUDE.md` holds the old block, `acta init` replaces everything in it. **Save the rules first:** move each line that is not about the old documents or commands out of the block, below it, word for word. Such as rules on licences, secrets or the code, and from the old standard text "never auto-commit; leave pushing to me" and "talk to me in the language I use". Then run `acta init`. The language is in the registry. Tell the person which rules you moved.
 3. Move the notes of `SCRATCH.md` into `docs/status.md`. Merge `docs/progress.md` into it, short.
 4. Run `acta check`. It names documents that are mostly empty or have no `summary`.
 5. Add a `summary` line to each document that is worth keeping.
