@@ -14,4 +14,4 @@
 
 ## For the memory
 
-<!-- Decisions and facts that must outlive this job. /acta:sync moves them into docs/. -->
+<!-- Decisions, facts and faults that must outlive this job. /acta:sync moves them into docs/ and adds a line "Synced: <date>" here. -->

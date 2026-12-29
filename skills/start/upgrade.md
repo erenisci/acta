@@ -8,7 +8,7 @@ The old version made many documents, kept a registry in `.claude/acta.md` and a 
 4. Run `acta check`. It names documents that are mostly empty or have no `summary`.
 5. Add a `summary` line to each document that is worth keeping.
 6. Show one list of what could go: empty documents, texts that repeat the code or general advice, `docs/README.md`, `.claude/acta.md`, `SCRATCH.md`. **Delete only what the person approves.** Keep every decision.
-7. `docs/design/`, `docs/business/` and `docs/legal/` belong to the person. They get a summary line and stay. Two of them may be ignored by git: then the index names files that others do not have. Say so.
+7. `docs/design/`, `docs/business/` and `docs/legal/` belong to the person. They get a summary line and stay. Some of them may be ignored by git. Those stay private: acta leaves them out of the index, and `acta check` names them. Say so. If prices or legal texts are in git and the repository is public, say that too.
 8. Remove the block between `acta:gitignore:start` and `acta:gitignore:end` only if the person wants those folders in git.
 9. Run `acta index --synced` and `acta check`.
 

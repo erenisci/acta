@@ -1,8 +1,21 @@
 {
-  "description": "Keeps the final report of every agent in the project's work/log folder.",
+  "description": "Keeps the reports of agents in the project's work/log folder. The search agents built into Claude Code are left out.",
   "hooks": {
     "SubagentStop": [
       {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/acta.mjs", "hook"],
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "SubagentHandback",
         "hooks": [
           {
             "type": "command",

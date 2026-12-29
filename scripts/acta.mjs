@@ -3,6 +3,7 @@
 // Everything a script can do reliably lives here, so that no tokens are spent on it.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -51,8 +52,8 @@ export function frontmatter(text) {
   if (!match) return { data: {}, body: text };
   const data = {};
   for (const line of match[1].split("\n")) {
-    const pair = /^([A-Za-z][\w-]*):\s*(.*?)\s*$/.exec(line);
-    if (pair) data[pair[1]] = pair[2].replace(/^(["'])(.*)\1$/, "$2");
+    const pair = /^([A-Za-z][\w-]*):(.*)$/.exec(line);
+    if (pair) data[pair[1]] = pair[2].trim().replace(/^(["'])(.*)\1$/, "$2");
   }
   return { data, body: text.slice(match[0].length) };
 }
@@ -65,7 +66,8 @@ function walk(dir, keep) {
     .flatMap((entry) => {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) return entry.name === "node_modules" ? [] : walk(full, keep);
-      return keep(entry.name) ? [full] : [];
+      // Not a symbolic link: it could point at a file outside the project, and the index would quote it.
+      return entry.isFile() && keep(entry.name) ? [full] : [];
     });
 }
 
@@ -81,12 +83,49 @@ const fill = (text, values) => text.replace(/\{\{(\w+)\}\}/g, (all, key) => valu
 
 const yaml = (text) => (/[:#"'[\]{}&*!|>%@`]/.test(text) ? `"${text.replace(/["\\]/g, "'")}"` : text);
 
+// Windows would start a git.exe that lies in the current folder before the real one. The variable stops that only from
+// Node 22 on, so git is also started from acta's own folder, and gets the project with -C.
+process.env.NoDefaultCurrentDirectoryInExePath = "1";
+// A repository from somebody else can name commands in its settings. Git must not run them for acta.
+const CAREFUL = ["-c", "core.fsmonitor=false", "-c", "safe.bareRepository=explicit"];
+
 function git(root, ...args) {
   try {
-    return execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    return execFileSync("git", [...CAREFUL, "-C", path.resolve(root), ...args], { cwd: here, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   } catch {
     return "";
   }
+}
+
+const inGit = (dir) => exists(path.join(dir, ".git")) || (path.dirname(dir) !== dir && inGit(path.dirname(dir)));
+
+// Asks git in one folder. Returns null if git gave no answer.
+function askIgnored(dir, files) {
+  const names = files.map((f) => posix(path.relative(dir, f)));
+  try {
+    const out = execFileSync("git", [...CAREFUL, "-C", path.resolve(dir), "check-ignore", "-z", "--stdin"], { cwd: here, input: names.join("\0"), encoding: "utf8", stdio: ["pipe", "pipe", "ignore"] });
+    const hit = new Set(out.split("\0"));
+    return files.filter((_, i) => hit.has(names[i]));
+  } catch (error) {
+    return error.status === 1 ? [] : null; // 1 means: none of them is ignored
+  }
+}
+
+// Files that git ignores. What stays on this computer must not be quoted in a file that others get,
+// so without an answer from git it is better to stop than to guess.
+function ignored(root, files) {
+  if (!files.length || !inGit(path.resolve(root))) return new Set();
+  const all = askIgnored(root, files);
+  if (all) return new Set(all);
+  // One file in a submodule makes git refuse the whole list. Ask again for each folder: the project first, because
+  // a private folder can be a repository of its own that knows nothing of the rule, then the folder itself.
+  const hidden = [];
+  for (const [dir, list] of group(files, (f) => path.dirname(f))) {
+    const some = askIgnored(root, list) ?? askIgnored(dir, list);
+    if (!some) throw new Error(`git does not say which documents it ignores, so private ones could end up in the index. Look at what "git status" says in ${dir}`);
+    hidden.push(...some);
+  }
+  return new Set(hidden);
 }
 
 // ---------- the project ----------
@@ -103,15 +142,35 @@ export function findRoot(from) {
   }
 }
 
+// One plain folder in the project. The setting can come from a repository of somebody else.
+function folderName(name) {
+  if (!/^\.?[\w-][\w.-]*$/.test(name) || /\.$|^(docs|\.git|\.claude)$|^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name)) throw new Error(`Not a folder name for the work folder: ${name}`);
+  return name;
+}
+
 function settings(root) {
   const data = exists(indexFile(root)) ? frontmatter(read(indexFile(root))).data : {};
+  if (data.work) folderName(data.work);
   return { language: data.language || "English", work: data.work || "work", synced: data.synced || "" };
 }
 
-const workDir = (root) => path.join(root, settings(root).work);
+// Everything acta writes goes through here: no link in a repository may lead it out of the project.
+function inside(root, ...parts) {
+  const file = path.join(root, ...parts);
+  let there = file;
+  while (!fs.lstatSync(there, { throwIfNoEntry: false })) there = path.dirname(there);
+  const real = (f) => { try { return fs.realpathSync.native(f); } catch { return ""; } }; // "": a link to nothing
+  const rel = real(there) && path.relative(real(root), real(there));
+  if (!real(there) || rel.split(path.sep)[0] === ".." || path.isAbsolute(rel)) throw new Error(`${posix(path.relative(root, there))} is a link that leads out of the project`);
+  return file;
+}
+
+const workDir = (root, ...parts) => inside(root, settings(root).work, ...parts);
 
 // The rule file is the one thing in the work folder that git keeps. Without it, a clone would commit the notes.
 const IGNORE = "# Working notes and agent logs stay on this computer. Keep this file in git, so that this is true in every clone.\n# Delete it to keep the notes in git as well.\n*\n!.gitignore\n";
+
+const ours = (dir) => exists(path.join(dir, ".gitignore")) && read(path.join(dir, ".gitignore")).startsWith("# Working notes and agent logs");
 
 function openWork(root) {
   // Only for a folder that is not there yet: somebody who deleted the rule wants to share the notes.
@@ -144,14 +203,22 @@ function documents(root) {
 
 // A README inside a docs folder is that folder's own index, not a document.
 const listed = (doc) => path.posix.basename(doc.rel) !== "README.md";
+const localOnly = (root, docs) => {
+  const hidden = ignored(root, [indexFile(root), ...docs.map((d) => d.file)]);
+  // An index that stays on this computer may name everything.
+  return hidden.has(indexFile(root)) ? [] : docs.filter((d) => hidden.has(d.file));
+};
 const isDecision = (doc) => /(^|\/)(decisions|adr)\/\d{4}-/.test(doc.rel);
 const isSpec = (doc) => doc.rel.startsWith("specs/");
 const state = (doc) => (doc.data.status || "").toLowerCase();
 
 export function buildIndex(root, { synced } = {}) {
   const now = settings(root);
-  const docs = documents(root).filter(listed);
-  const row = (d) => `- [${d.title}](${d.rel})${d.summary ? `: ${d.summary}` : ""}`;
+  const all = documents(root).filter(listed);
+  const local = new Set(localOnly(root, all));
+  const docs = all.filter((d) => !local.has(d));
+  const link = (rel) => (/[\s()]/.test(rel) ? `<${rel}>` : rel);
+  const row = (d) => `- [${d.title}](${link(d.rel)})${d.summary ? `: ${d.summary}` : ""}`;
   const groups = [
     ["Documents", docs.filter((d) => !isDecision(d) && !isSpec(d) && !d.rel.startsWith("research/"))],
     ["Features", docs.filter((d) => isSpec(d) && state(d) !== "removed")],
@@ -170,9 +237,12 @@ export function buildIndex(root, { synced } = {}) {
 
 // ---------- the block in CLAUDE.md ----------
 
+const CLAUDE_FILES = ["CLAUDE.md", path.join(".claude", "CLAUDE.md"), "CLAUDE.local.md"];
+const AGENTS_FILES = ["AGENTS.md", path.join(".claude", "AGENTS.md")];
+
 export function brainFile(root) {
   // Claude Code reads AGENTS.md only while there is no CLAUDE.md, so never create a second file next to it.
-  const candidates = ["CLAUDE.md", path.join(".claude", "CLAUDE.md"), "AGENTS.md"].map((f) => path.join(root, f));
+  const candidates = [...CLAUDE_FILES.slice(0, 2), ...AGENTS_FILES].map((f) => path.join(root, f));
   return candidates.find((f) => exists(f) && read(f).includes(START)) || candidates.find(exists) || candidates[0];
 }
 
@@ -181,15 +251,36 @@ export function brainBlock(root) {
   return `${START}\n${fill(template("brain.md"), { language, work }).trim()}\n${END}`;
 }
 
+// The file that keeps Claude Code from reading the AGENTS.md with the block, if there is one.
+function shadow(root, brain) {
+  if (!AGENTS_FILES.some((f) => path.join(root, f) === brain)) return null;
+  const here = CLAUDE_FILES.map((f) => path.join(root, f)).filter(exists);
+  if (here.some((f) => /(^|\s)@\S*AGENTS\.md/m.test(withoutCode(read(f))))) return null;
+  const personal = path.join(os.homedir(), ".claude", "CLAUDE.md"); // loaded in addition, it replaces nothing
+  for (let dir = path.resolve(root); ; dir = path.dirname(dir)) {
+    const found = CLAUDE_FILES.map((f) => path.join(dir, f)).find((f) => exists(f) && path.relative(f, personal) !== "");
+    if (found) return found;
+    if (path.dirname(dir) === dir) return null;
+  }
+}
+
+// "none", "one" or "broken". Only a single pair in the right order says for certain what belongs to acta.
+function blockState(text) {
+  const starts = text.split(START).length - 1;
+  const ends = text.split(END).length - 1;
+  if (!starts && !ends) return "none";
+  return starts === 1 && ends === 1 && text.indexOf(START) < text.indexOf(END) ? "one" : "broken";
+}
+
+const REPAIR = `the acta block has a missing or doubled marker. Repair it by hand, so that ${START} and ${END} each stand there once and only acta's own text is between them. Then run: acta init`;
+
 function writeBrain(root) {
-  const file = brainFile(root);
+  const file = inside(root, path.relative(root, brainFile(root)));
   const current = exists(file) ? read(file) : `# ${path.basename(path.resolve(root))}\n`;
   const block = brainBlock(root);
-  const from = current.indexOf(START);
-  const to = current.indexOf(END);
   const next =
-    from >= 0 && to > from
-      ? current.slice(0, from) + block + current.slice(to + END.length)
+    blockState(current) === "one"
+      ? current.slice(0, current.indexOf(START)) + block + current.slice(current.indexOf(END) + END.length)
       : `${current.trimEnd()}\n\n${block}\n`;
   if (next !== current || !exists(file)) write(file, next);
   return file;
@@ -201,9 +292,14 @@ export function init(root, { language, work } = {}) {
   const made = [];
   const now = settings(root);
   const folder = work || now.work;
-  if (!/^[\w.-]+$/.test(folder) || folder === ".." || folder === ".") throw new Error(`Not a folder name: ${folder}`);
+  folderName(folder);
   const known = exists(indexFile(root)) && frontmatter(read(indexFile(root))).data.acta;
-  if (!known && exists(path.join(root, folder)) && fs.readdirSync(path.join(root, folder)).length) {
+  const brain = brainFile(root);
+  if (exists(brain) && blockState(read(brain)) === "broken") throw new Error(`${posix(path.relative(root, brain))}: ${REPAIR}. Nothing was changed.`);
+  ignored(root, [indexFile(root)]); // stops here, before anything is written, if git gives no answer
+  for (const file of [folder, "docs/index.md", "docs/status.md", path.relative(root, brain)]) inside(root, file);
+  const fresh = !known || folder !== now.work;
+  if (fresh && exists(path.join(root, folder)) && fs.readdirSync(path.join(root, folder)).length && !ours(path.join(root, folder))) {
     throw new Error(`${folder}/ already exists and is not from acta. Choose another name: init --work jobs`);
   }
   if (!exists(indexFile(root)) || known) {
@@ -218,7 +314,7 @@ export function init(root, { language, work } = {}) {
     made.push("docs/status.md");
   }
   const ignore = path.join(root, folder, ".gitignore");
-  if (!known && !exists(ignore)) {
+  if (fresh && !exists(ignore)) {
     write(ignore, IGNORE);
     made.push(`${folder}/`);
   }
@@ -246,41 +342,102 @@ export function newDecision(root, name, now = new Date()) {
   const dir = exists(old) ? old : path.join(root, "docs", "decisions");
   const numbers = walk(dir, (n) => /^\d{4}-.*\.md$/.test(n)).map((f) => Number(path.basename(f).slice(0, 4)));
   const file = path.join(dir, `${pad(Math.max(0, ...numbers) + 1, 4)}-${slug}.md`);
+  inside(root, path.relative(root, file));
   write(file, fill(template("decision.md"), { name, summary: yaml(name), date: today(now) }));
   return posix(path.relative(root, file));
 }
 
-const SECRET = /(AKIA[0-9A-Z]{16}|AIza[\w-]{35}|gh[pousr]_\w{36,}|github_pat_\w{50,}|sk-[\w-]{20,}|xox[abprs]-[\w-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$))/g;
-const redact = (text) => text.replace(SECRET, "[secret removed]");
+const GONE = "[secret removed]";
+const SECRETS = [
+  // Keys that can be known by their first letters
+  [/\b(?:(?:AKIA|ASIA)[0-9A-Z]{16}|AIza[\w-]{35}|gh[pousr]_\w{36,}|github_pat_\w{50,}|glpat-[\w-]{20,}|npm_\w{36,}|hf_\w{30,}|pypi-[\w-]{50,}|sk-[\w-]{20,}|[rs]k_(?:live|test)_\w{16,}|whsec_[\w+/=]{16,}|xox[abeoprs]-[\w-]{10,}|ya29\.[\w-]{20,}|GOCSPX-[\w-]{20,}|SG\.[\w-]{16,}\.[\w-]{16,}|eyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]{8,})/g, GONE],
+  [/https:\/\/(?:hooks\.slack\.com\/services|discord(?:app)?\.com\/api\/webhooks)\/[^\s)"'`]+/g, GONE],
+  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, GONE],
+  // The password in an address: postgres://user:password@host
+  [/\b([a-z][a-z0-9+.-]{1,20}:\/\/[^\s:/@]*:)[^\s@/]+(?=@)/gi, `$1${GONE}`],
+  // DB_PASSWORD=value, "DB_PASSWORD": "value", DB_PASSWORD: value1. Plain numbers, references such as process.env.X or $X,
+  // and an ordinary word after a colon are not secrets.
+  [/\b((?:[A-Z0-9]+_)*(?:SECRET|PASSWORD|PASSWD|TOKEN|APIKEY|API_KEY|ACCESS_KEY|PRIVATE_KEY)(?:_[A-Z0-9]+)*["'`]?(?:\s*=\s*["'`]?|\s*:\s*["']|\s*:\s*`?(?=[^\s"'`,;]*\d)))(?!process\.|os\.|import\.|env\.|\d+\.?(?:[\s"'`,;]|$)|[$<{[(])[^\s"'`,;]{8,}/g, `$1${GONE}`],
+];
+const redact = (text) => SECRETS.reduce((all, [pattern, instead]) => all.replace(pattern, instead), text);
 
 export function log(root, { agent, text, id = "" }, now = new Date()) {
   openWork(root);
   const clean = redact(text || "").trim();
   const month = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
   const stamp = `${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-  const dir = path.join(workDir(root), "log");
-  const name = `${stamp}-${slugify(agent) || "agent"}${id ? `-${slugify(id).slice(-6)}` : ""}.md`;
+  agent = agent.replace(/\s+/g, " ");
+  const dir = workDir(root, "log");
+  workDir(root, "log", month);
+  const base = `${stamp}-${slugify(agent) || "agent"}${id ? `-${slugify(id).slice(-6)}` : ""}`;
   const first = clean.split("\n").map((l) => l.replace(/^[#>*\-\s]+/, "").replace(/[*|]/g, "").trim()).find(Boolean) || "(no report)";
   const work = settings(root).work.replace(/[.]/g, "\\.");
   const job = new RegExp(`${work}/(\\d{4}-\\d{2}-\\d{2}-[a-z0-9-]+)`).exec(posix(clean).replace(/\\/g, "/"))?.[1] || "-";
-  write(path.join(dir, month, name), `# ${agent}, ${today(now)} ${pad(now.getHours())}:${pad(now.getMinutes())}\n\nJob: ${job}\n\n${clean || "(no report)"}\n`);
-  const list = path.join(dir, `${month}.md`);
+  const report = `# ${agent}, ${today(now)} ${pad(now.getHours())}:${pad(now.getMinutes())}\n\nJob: ${job}\n\n${clean || "(no report)"}\n`;
+  fs.mkdirSync(path.join(dir, month), { recursive: true });
+  let name;
+  for (let n = 1; ; n++) {
+    name = `${base}${n > 1 ? `-${n}` : ""}.md`;
+    // "wx" fails if the file exists, so two agents that finish together never overwrite each other.
+    try { fs.writeFileSync(path.join(dir, month, name), report, { flag: "wx" }); break; } catch (error) { if (error.code !== "EEXIST") throw error; }
+  }
+  const list = workDir(root, "log", `${month}.md`);
   if (!exists(list)) write(list, `# Agent log ${month}\n\nOldest first. Each line links to the full report.\n\n`);
   const short = first.length > 140 ? `${first.slice(0, 139)}…` : first;
   fs.appendFileSync(list, `- ${today(now)} ${pad(now.getHours())}:${pad(now.getMinutes())} · ${agent} · ${job} · [${short.replace(/[[\]]/g, "")}](${month}/${name})\n`);
   return posix(path.relative(root, path.join(dir, month, name)));
 }
 
+// An agent in its own git worktree has its own copy of docs/, but that copy is deleted with its work folder.
+// Its report belongs to the main checkout.
+function mainFolder(cwd) {
+  const [own, common, inside = ""] = git(cwd, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir", "--show-prefix").split("\n");
+  if (!common || own === common || path.basename(common) !== ".git") return null;
+  return path.join(path.dirname(common), inside);
+}
+
 export function logFromHook(input) {
-  const agent = input.agent_type || "agent";
-  if (QUIET_AGENTS.has(agent)) return null;
-  const root = findRoot(input.cwd || process.cwd());
-  return root ? log(root, { agent, text: input.last_assistant_message, id: input.agent_id }) : null;
+  const agent = input.agent_type;
+  // Without a name it is not an agent but a helper of Claude Code itself, such as the one that suggests the next prompt.
+  if (!agent || QUIET_AGENTS.has(agent)) return null;
+  const cwd = input.cwd || process.cwd();
+  const main = mainFolder(cwd);
+  const root = (main && findRoot(main)) || findRoot(cwd);
+  if (!root) return null;
+  // In auto mode an agent hands its report over with a tool call, and its last message can be only a goodbye.
+  // Remember the call, so that nothing is logged twice. It has to be PreToolUse: SubagentStop fires while the call runs.
+  const handed = workDir(root, "log", ".handed", slugify(input.agent_id || "") || "agent");
+  if (input.hook_event_name === "PreToolUse") {
+    if (input.tool_name !== "SubagentHandback" || !input.tool_input?.message) return null;
+    const file = log(root, { agent, text: input.tool_input.message, id: input.agent_id });
+    write(handed, "");
+    return file;
+  }
+  if (exists(handed)) {
+    fs.rmSync(handed, { force: true });
+    return null;
+  }
+  return log(root, { agent, text: input.last_assistant_message, id: input.agent_id });
 }
 
 function withoutCode(text) {
-  return text.replace(/^(```|~~~)[\s\S]*?^\1.*$/gm, "").replace(/<!--[\s\S]*?-->/g, "");
+  // A fence ends with at least as many signs as it began with. It may be indented, quoted or stand in a list.
+  return text.replace(/^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)*(`{3,}|~{3,})[^\n`]*\n(?:[\s\S]*?^[ \t>]*\1[`~]*[ \t]*$|[\s\S]*)/gm, "").replace(/<!--[\s\S]*?-->/g, "");
 }
+
+function links(text) {
+  const plain = text.replace(/`[^`\n]*`/g, "");
+  const found = [
+    ...plain.matchAll(/\]\(\s*(?:<([^>\n]+)>|((?:[^\s()]|\([^\s()]*\))+))[^)\n]*\)/g), // [text](file) and [text](<my file>)
+    // [name]: file "title". Without a dot or a slash it is a note such as "[TODO]: later".
+    ...plain.matchAll(/^ {0,3}\[[^\]^\n][^\]\n]*\]:[ \t]*(?:<([^>\n]+)>|(?=\S*[./])(\S+))[ \t]*(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\))?[ \t]*$/gm),
+    ...plain.matchAll(/<(?:img|a)\b[^>]*?\s(?:src|href)=(?:"([^"\n]+)"|'([^'\n]+)')/gi),
+  ];
+  return found.map((m) => m[1] ?? m[2]);
+}
+
+// A result.md that is still the empty template does not close a job.
+const closed = (file) => exists(file) && withoutCode(read(file)).split("\n").some((l) => l.trim() && !l.startsWith("#"));
 
 export function check(root, now = new Date()) {
   const found = [];
@@ -292,8 +449,12 @@ export function check(root, now = new Date()) {
   if (read(indexFile(root)) !== buildIndex(root)) add("error", indexFile(root), "index is out of date, run: acta index");
   const brain = brainFile(root);
   const brainText = exists(brain) ? read(brain) : "";
-  if (brainText.split(START).length !== 2 || brainText.split(END).length !== 2) add("error", brain, "the acta block is missing or doubled, run: acta init");
+  const block = blockState(brainText);
+  if (block === "none") add("error", brain, "the acta block is missing, run: acta init");
+  else if (block === "broken") add("error", brain, REPAIR);
   else if (!brainText.includes(brainBlock(root))) add("error", brain, "the acta block is from another version, run: acta init");
+  const hiding = shadow(root, brain);
+  if (hiding) add("error", brain, `Claude Code does not read this file while ${posix(path.relative(root, hiding))} exists. Add a line with @${posix(path.relative(root, brain))} to a CLAUDE.md in this folder`);
   const brainLines = brainText.split("\n").length;
   if (brainLines > LIMITS.brain) add("warning", brain, `${brainLines} lines are loaded in every session, aim for less than ${LIMITS.brain}`);
 
@@ -301,8 +462,7 @@ export function check(root, now = new Date()) {
   const rules = walk(path.join(root, ".claude", "rules"), markdown);
   for (const file of [...docs.map((d) => d.file), indexFile(root), ...(exists(brain) ? [brain] : []), ...rules]) {
     const text = withoutCode(read(file));
-    for (const match of text.replace(/`[^`\n]*`/g, "").matchAll(/\]\(\s*<?([^)\s>]+)>?[^)]*\)/g)) {
-      const target = match[1];
+    for (const target of links(text)) {
       if (/^([a-z][a-z0-9+.-]*:|#|\/)/i.test(target)) continue;
       let clean = target.split("#")[0].split("?")[0];
       try { clean = decodeURIComponent(clean); } catch { /* keep the raw text */ }
@@ -315,6 +475,7 @@ export function check(root, now = new Date()) {
   }
 
   // Documents
+  for (const doc of localOnly(root, docs.filter(listed))) add("info", doc.file, "ignored by git, so it is not in the index");
   const numbers = new Map();
   for (const doc of docs.filter(listed)) {
     const body = withoutCode(doc.body).split("\n").filter((l) => l.trim() && !l.startsWith("#"));
@@ -332,12 +493,18 @@ export function check(root, now = new Date()) {
     }
   }
 
+  // Notes and reports that others could get
+  const shared = () => { try { return !ignored(root, [path.join(root, work, "log", "report.md")]).size; } catch { return false; } };
+  if (exists(path.join(root, work)) && inGit(path.resolve(root)) && shared()) {
+    add("info", path.join(root, work), "git does not ignore this folder, so the notes and reports in it can be committed");
+  }
+
   // Jobs that were never closed
   const jobs = path.join(root, work);
   if (exists(jobs)) {
     for (const name of fs.readdirSync(jobs).filter((n) => /^\d{4}-\d{2}-\d{2}-/.test(n)).sort()) {
       const age = Math.floor((now - new Date(`${name.slice(0, 10)}T00:00:00`)) / 86400000);
-      if (!exists(path.join(jobs, name, "result.md")) && age >= STALE_JOB_DAYS) add("warning", path.join(jobs, name), `open for ${age} days without result.md`);
+      if (!closed(path.join(jobs, name, "result.md")) && age >= STALE_JOB_DAYS) add("warning", path.join(jobs, name), `open for ${age} days without a filled result.md`);
     }
   }
 
@@ -380,7 +547,7 @@ export function main(argv) {
   if (!root) throw new Error("This project has no acta memory yet. Run: init");
   if (command === "index") {
     const synced = options.synced ? git(root, "rev-parse", "--short=12", "HEAD") || undefined : undefined;
-    write(indexFile(root), buildIndex(root, { synced }));
+    write(inside(root, "docs", "index.md"), buildIndex(root, { synced }));
     return console.log("docs/index.md");
   }
   if (command === "job") return console.log(newJob(root, rest.join(" ")));

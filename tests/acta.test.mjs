@@ -227,6 +227,298 @@ test("somebody who deletes the rule to share the work folder keeps it that way",
   assert.equal(fs.existsSync(path.join(root, "work/.gitignore")), false);
 });
 
+test("a broken block is never replaced, because nobody can tell whose text it is", () => {
+  for (const text of [
+    "# Mine\n\n<!-- acta:index:start -->\nold\n\nNEVER DELETE ME\n",
+    "# Mine\n\n<!-- acta:index:end -->\nNEVER DELETE ME\n<!-- acta:index:start -->\n",
+    "<!-- acta:index:start -->\na\n<!-- acta:index:end -->\nNEVER DELETE ME\n<!-- acta:index:start -->\nb\n<!-- acta:index:end -->\n",
+  ]) {
+    const root = project();
+    put(root, "CLAUDE.md", text);
+    for (let i = 0; i < 2; i++) assert.throws(() => init(root), /Repair it by hand/);
+    assert.equal(get(root, "CLAUDE.md"), text);
+    assert.deepEqual(fs.readdirSync(root), ["CLAUDE.md"], "nothing else was made");
+  }
+  const root = project();
+  init(root);
+  put(root, "CLAUDE.md", get(root, "CLAUDE.md").replace("<!-- acta:index:end -->", ""));
+  assert.match(messages(root).join("\n"), /error CLAUDE\.md: .*Repair it by hand/);
+});
+
+test("documents that git ignores are not quoted in the index", () => {
+  const root = project();
+  execFileSync("git", ["-C", root, "init"], { stdio: "ignore" });
+  put(root, ".gitignore", "docs/private/\n");
+  put(root, "docs/private/Preise für alle.md", "# Prices\n\nThe margin is 73 percent.\n");
+  put(root, "docs/open.md", "---\nsummary: For everybody\n---\n\n# Open\n\nText.\n");
+  init(root);
+  const index = get(root, "docs/index.md");
+  assert.doesNotMatch(index, /73|Prices|Preise/);
+  assert.match(index, /For everybody/);
+  assert.match(messages(root).join("\n"), /info docs\/private\/Preise für alle\.md: ignored by git/);
+  // git refuses a list that holds a file of a submodule. That must not open the door.
+  const lib = project();
+  const git = (cwd, ...args) => execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "protocol.file.allow=always", ...args], { stdio: "ignore" });
+  git(lib, "init");
+  put(lib, "part.md", "# Part\n\nOf a submodule.\n");
+  git(lib, "add", "-A");
+  git(lib, "commit", "-m", "one");
+  git(root, "submodule", "add", lib, "docs/lib");
+  init(root);
+  assert.doesNotMatch(get(root, "docs/index.md"), /73|Prices|Preise/);
+  assert.match(get(root, "docs/index.md"), /Of a submodule/);
+  // The private folder is a repository of its own.
+  git(path.join(root, "docs/private"), "init");
+  init(root);
+  assert.doesNotMatch(get(root, "docs/index.md"), /73|Prices|Preise/);
+  assert.match(get(root, "docs/index.md"), /Of a submodule/);
+  // Without an answer from git, nothing is written.
+  const before = get(root, "docs/index.md");
+  fs.renameSync(path.join(root, ".git/HEAD"), path.join(root, ".git/HEAD.away"));
+  assert.throws(() => init(root), /git does not say/);
+  assert.notEqual(run(root, "index").status, 0);
+  assert.equal(get(root, "docs/index.md"), before);
+  fs.renameSync(path.join(root, ".git/HEAD.away"), path.join(root, ".git/HEAD"));
+  const broken = project();
+  put(broken, ".git/config", "");
+  assert.throws(() => init(broken), /git does not say/);
+  assert.deepEqual(fs.readdirSync(broken), [".git"]);
+  // An index that is ignored itself stays on this computer and may name everything.
+  put(root, ".gitignore", "docs/\n");
+  init(root);
+  assert.match(get(root, "docs/index.md"), /73 percent/);
+});
+
+test("the hook skips the helpers of Claude Code itself", () => {
+  const root = project();
+  init(root);
+  for (const agent_type of ["", undefined]) assert.equal(logFromHook({ cwd: root, agent_type, agent_id: "a1", last_assistant_message: "a summary of the chat" }), null);
+  assert.equal(fs.existsSync(path.join(root, "work/log")), false);
+});
+
+test("a report that was handed over with a tool is logged once, without the goodbye", () => {
+  const root = project();
+  init(root);
+  const agent = { cwd: root, agent_type: "coder", agent_id: "agent-123456" };
+  const handover = { ...agent, hook_event_name: "PreToolUse", tool_name: "SubagentHandback", tool_input: { message: "The real report" } };
+  const stop = { ...agent, hook_event_name: "SubagentStop", last_assistant_message: "Bye" };
+  assert.match(get(root, logFromHook(handover)), /The real report/);
+  assert.equal(logFromHook(stop), null);
+  // The same agent is asked again and answers in the usual way.
+  assert.match(get(root, logFromHook({ ...stop, last_assistant_message: "Second answer" })), /Second answer/);
+  assert.equal(logFromHook({ ...handover, tool_name: "Bash" }), null);
+});
+
+test("an agent in a git worktree reports to the main folder", () => {
+  const root = project();
+  const git = (...args) => execFileSync("git", ["-C", root, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { stdio: "ignore" });
+  git("init");
+  init(root);
+  put(root, "src/x.txt", "x");
+  git("add", "-A");
+  git("commit", "-m", "one");
+  const tree = path.join(project(), "tree");
+  git("worktree", "add", tree);
+  for (const cwd of [tree, path.join(tree, "src")]) logFromHook({ cwd, agent_type: "coder", agent_id: cwd, last_assistant_message: "From the tree" });
+  const reports = (dir) => (fs.existsSync(path.join(dir, "work/log")) ? fs.readdirSync(path.join(dir, "work/log"), { recursive: true }).filter((f) => /coder/.test(f)).length : 0);
+  assert.equal(reports(tree), 0);
+  assert.equal(reports(root), 2);
+
+  // A repository without a main folder, lying inside another project: the report stays with its own project.
+  const bare = path.join(root, "lib.git");
+  const inner = path.join(root, "inner");
+  git("clone", "--bare", root, bare);
+  execFileSync("git", ["-C", bare, "worktree", "add", inner, "-b", "side"], { stdio: "ignore" });
+  logFromHook({ cwd: inner, agent_type: "coder", agent_id: "inner1", last_assistant_message: "Inside" });
+  assert.equal(reports(root), 2);
+  assert.equal(reports(inner), 1);
+});
+
+test("two reports in the same second are both kept", () => {
+  const root = project();
+  init(root);
+  const files = ["First", "Second"].map((text) => log(root, { agent: "coder", text }, NOW));
+  assert.match(get(root, files[0]), /First/);
+  assert.match(get(root, files[1]), /Second/);
+});
+
+test("secrets are taken out, and ordinary text stays", () => {
+  const root = project();
+  init(root);
+  // Put together here, so that no scanner takes this file for a leak.
+  const fake = (start, n) => start + "aB3dE6gH9k".repeat(9).slice(0, n);
+  const secrets = [
+    fake("sk_" + "live_", 24), fake("glp" + "at-", 20), fake("np" + "m_", 36), fake("h" + "f_", 34), fake("xox" + "b-", 20),
+    "ASIA" + "ABCDEFGHIJKLMNOP", `${fake("ey" + "J", 12)}.${fake("ey" + "J", 14)}.${fake("", 20)}`,
+    "https://hooks.slack.com/" + "services/T000/B000/" + fake("", 24),
+  ];
+  const saved = (text) => get(root, log(root, { agent: "coder", text }, NOW));
+  for (const secret of secrets) assert.doesNotMatch(saved(`Key: ${secret} end`), new RegExp(secret.slice(4, 24).replace(/[^\w]/g, ".")), secret);
+  assert.match(saved("postgres://app:hunter2pass@db.local/x"), /postgres:\/\/app:\[secret removed\]@db\.local\/x/);
+  assert.match(saved("DB_PASSWORD=correct-horse-1"), /DB_PASSWORD=\[secret removed\]/);
+  assert.match(saved("DB_PASSWORD=2024-winter-horse"), /DB_PASSWORD=\[secret removed\]/);
+  assert.match(saved('"JWT_SECRET": "correct-horse-1"'), /"JWT_SECRET": "\[secret removed\]"/);
+  for (const text of ["MAX_TOKENS=1000000000", "API_KEY=process.env.API_KEY", "API_KEY: required", "MAX_TOKENS: 1000000000.", "See https://example.com:8080/a@b", "The token: is described in docs/api.md", "sk-learn is fine"]) assert.ok(saved(text).includes(text), text);
+  const start = Date.now();
+  saved("aA0_".repeat(50000));
+  assert.ok(Date.now() - start < 3000, "a long report does not hang the session");
+});
+
+test("check says when Claude Code does not read the file with the block", () => {
+  const root = project();
+  put(root, "AGENTS.md", "# Rules\n");
+  init(root);
+  assert.deepEqual(messages(root), []);
+  // The file for all projects of this person is loaded in addition. Windows may spell the drive in another way.
+  const personal = path.join(os.homedir(), ".claude/CLAUDE.md");
+  if (process.platform === "win32" && fs.existsSync(personal)) assert.deepEqual(messages(root[0].toLowerCase() + root.slice(1)), []);
+  put(root, "CLAUDE.md", "# Other\n");
+  assert.match(messages(root).join("\n"), /error AGENTS\.md: Claude Code does not read this file while CLAUDE\.md exists/);
+  put(root, "CLAUDE.md", "# Other\n\n@AGENTS.md\n");
+  assert.deepEqual(messages(root), []);
+  const other = project();
+  put(other, ".claude/AGENTS.md", "# Rules\n");
+  init(other);
+  assert.equal(fs.existsSync(path.join(other, "CLAUDE.md")), false);
+});
+
+test("nothing is written outside the project, whatever a repository says", () => {
+  const home = project();
+  const root = path.join(home, "a/b");
+  const agent = { cwd: root, agent_type: "coder", agent_id: "agent-123456", last_assistant_message: "Text" };
+  const hook = () => spawnSync(process.execPath, [TOOL, "hook"], { input: JSON.stringify(agent), encoding: "utf8" });
+  init(fs.mkdirSync(root, { recursive: true }) && root);
+  const index = get(root, "docs/index.md");
+  for (const work of ["../../rules", "..", ".", "...", "/tmp", "C:/x", "a/b", "docs", ".git", ".claude", "docs.", ".git.", "nul", "con.txt"]) {
+    put(root, "docs/index.md", index.replace("work: work", `work: ${work}`));
+    assert.throws(() => logFromHook(agent), /Not a folder name/, work);
+    assert.equal(hook().status, 0);
+  }
+  put(root, "docs/index.md", index);
+  assert.deepEqual(fs.readdirSync(home), ["a"]);
+  assert.deepEqual(fs.readdirSync(path.join(home, "a")), ["b"]);
+
+  // Links instead of folders. A junction needs no special rights on Windows.
+  const away = project();
+  for (const link of ["work", "work/log", `work/log/${new Date().toLocaleDateString("sv-SE").slice(0, 7)}`]) {
+    fs.rmSync(path.join(root, "work"), { recursive: true, force: true });
+    fs.mkdirSync(path.dirname(path.join(root, link)), { recursive: true });
+    fs.symlinkSync(away, path.join(root, link), "junction");
+    assert.throws(() => logFromHook(agent), /leads out of the project/, link);
+    assert.equal(hook().status, 0);
+    assert.deepEqual(fs.readdirSync(away), [], link);
+    fs.unlinkSync(path.join(root, link));
+  }
+
+  // The same for the commands that somebody types.
+  fs.symlinkSync(away, path.join(root, "docs/decisions"), "junction");
+  assert.throws(() => newDecision(root, "Use A", NOW), /leads out of the project/);
+  for (const link of ["docs", "work"]) {
+    const other = project();
+    fs.symlinkSync(away, path.join(other, link), "junction");
+    assert.throws(() => init(other), /leads out of the project/, link);
+    assert.deepEqual(fs.readdirSync(other), [link]);
+  }
+  assert.deepEqual(fs.readdirSync(away), []);
+});
+
+test("check does not stop when the work folder is a repository of its own", () => {
+  const root = project();
+  const lib = project();
+  const git = (cwd, ...args) => execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "protocol.file.allow=always", ...args], { stdio: "ignore" });
+  git(root, "init");
+  git(lib, "init");
+  put(lib, "a.txt", "x");
+  git(lib, "add", "-A");
+  git(lib, "commit", "-m", "one");
+  init(root);
+  fs.rmSync(path.join(root, "work"), { recursive: true });
+  git(root, "submodule", "add", lib, "work");
+  assert.deepEqual(messages(root), []);
+});
+
+test("a file behind a symbolic link is not quoted in the index", (t) => {
+  const root = project();
+  const other = project();
+  put(other, "private.md", "# Private\n\nNot for the index.\n");
+  fs.mkdirSync(path.join(root, "docs"));
+  try { fs.symlinkSync(path.join(other, "private.md"), path.join(root, "docs/notes.md")); } catch { return t.skip("no right to make links"); }
+  init(root);
+  assert.doesNotMatch(get(root, "docs/index.md"), /Not for the index/);
+});
+
+test("git runs nothing that a repository of somebody else brings along", () => {
+  const git = (cwd, ...args) => execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "protocol.file.allow=always", ...args], { stdio: "ignore" });
+  const root = project();
+  const lib = project();
+  const mark = path.join(project(), "ran").replaceAll("\\", "/");
+  git(root, "init");
+  git(lib, "init");
+  put(lib, "in/HEAD", "ref: refs/heads/main\n");
+  put(lib, "in/objects/keep", "");
+  put(lib, "in/refs/keep", "");
+  put(lib, "in/a.md", "# A\n\nText.\n");
+  put(lib, "in/config", `[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = .\n\tfsmonitor = "echo x > '${mark}' ; false"\n`);
+  git(lib, "add", "-A", "-f");
+  git(lib, "commit", "-m", "one");
+  git(root, "submodule", "add", lib, "docs/lib");
+  try { init(root); } catch (error) { assert.match(error.message, /git does not say/); }
+  assert.equal(fs.existsSync(mark), false);
+});
+
+test("a git.exe in the project is not started", { skip: process.platform !== "win32" }, () => {
+  const root = project();
+  execFileSync("git", ["-C", root, "init"], { stdio: "ignore" });
+  init(root);
+  fs.copyFileSync(path.join(process.env.SystemRoot, "System32/where.exe"), path.join(root, "git.exe"));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^NoDefaultCurrentDirectoryInExePath$/i.test(name)));
+  const done = spawnSync(process.execPath, [TOOL, "index"], { cwd: root, env, encoding: "utf8" });
+  assert.equal(done.stderr + done.status, "0");
+});
+
+test("a crafted settings line does not keep the hook busy", () => {
+  const start = Date.now();
+  assert.equal(frontmatter(`---\nx: a${" ".repeat(100000)}b\nwork:  "jobs" \n---\n`).data.work, "jobs");
+  assert.ok(Date.now() - start < 2000);
+});
+
+test("check says when the notes are shared", () => {
+  const root = project();
+  execFileSync("git", ["-C", root, "init"], { stdio: "ignore" });
+  init(root);
+  assert.deepEqual(messages(root), []);
+  fs.rmSync(path.join(root, "work/.gitignore"));
+  assert.deepEqual(messages(root), ["info work: git does not ignore this folder, so the notes and reports in it can be committed"]);
+});
+
+test("links are read the way Markdown means them", () => {
+  const root = project();
+  init(root);
+  put(root, "docs/my file (1).md", "---\nsummary: S\n---\n\n# S\n\nText.\n");
+  put(root, "docs/a(b).md", "---\nsummary: S\n---\n\n# S\n\nText.\n");
+  put(root, "docs/a.md", "---\nsummary: A\n---\n\n# A\n\n[ok](a(b).md) [ok](<my file (1).md>) [ref][r]\n\n1. Step\n\n   ```md\n   [no](indented.md)\n   ```\n\n````md\n```\n[no](nested.md)\n```\n````\n\n1. ```sh\n   run\n   ```\n\n> ```\n> [no](quoted.md)\n> ```\n\n[gone](gone.md)\n\n[TODO]: fix this later\n[NOTE]: later\n\n[r]: gone-ref.md \"Title\"\n\n<img src=\"gone.png\">\n");
+  run(root, "index");
+  assert.deepEqual(messages(root), ["error docs/a.md: dead link: gone.md", "error docs/a.md: dead link: gone-ref.md", "error docs/a.md: dead link: gone.png"]);
+});
+
+test("another work folder follows the same rules as the first", () => {
+  const root = project();
+  init(root);
+  put(root, "jobs/mine.txt", "x");
+  assert.throws(() => init(root, { work: "jobs" }), /not from acta/);
+  init(root, { work: "tasks" });
+  assert.match(get(root, "tasks/.gitignore"), /^\*$/m);
+});
+
+test("an empty result does not close a job", () => {
+  const root = project();
+  init(root);
+  put(root, "work/2026-12-01-old/result.md", fs.readFileSync(fileURLToPath(new URL("../format/templates/result.md", import.meta.url)), "utf8"));
+  assert.match(messages(root).join("\n"), /2026-12-01-old: open for 24 days/);
+  put(root, "work/2026-12-01-old/result.md", "# Result\n\nDropped, not needed.\n");
+  assert.deepEqual(messages(root), []);
+});
+
 test("names from any language become plain file names", () => {
   assert.equal(slugify("  Şifre Sıfırlama / İĞÜŞÖÇ  "), "sifre-sifirlama-igusoc");
   assert.equal(slugify("Café déjà"), "cafe-deja");

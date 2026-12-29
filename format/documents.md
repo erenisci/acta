@@ -4,7 +4,7 @@ Start with the first group. Add one from the second only when you have content f
 
 | Document | Holds | Start it when |
 | - | - | - |
-| `status.md` | Now, next, blocked, open questions. A snapshot of at most 60 lines, not a diary. | always |
+| `status.md` | Now, next, blocked, known faults, open questions. A snapshot of at most 60 lines, not a diary. | always |
 | `product.md` | What it is, for whom, what it must do, what it will not do | always |
 | `architecture.md` | Parts, data flow, folders, main tools, commands to run and test | there is code, or it is about to start |
 | `decisions/` | One file for each choice that is hard to undo | the first such choice |
@@ -26,4 +26,6 @@ Start with the first group. Add one from the second only when you have content f
 | `hardware.md` | Board, pins, power, parts, flashing | embedded, IoT |
 | `glossary.md` | Words with a special meaning here, fixed translations | several languages, special fields |
 
-At the root of the project, because other tools look for them there: `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `LICENSE`, `DESIGN.md` (colours, type and components).
+At the root of the project, because other tools look for them there: `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `LICENSE`, `DESIGN.md` (colours, type and components). The index does not list them. `/acta:sync` keeps them true.
+
+Prices, margins, contracts, legal drafts and personal data are often not meant for everybody who sees the repository. Ask before such a text goes into git. If it should not, put it in `docs/private/` and add that folder to `.gitignore`. acta leaves documents that git ignores out of the index.

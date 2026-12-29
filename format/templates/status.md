@@ -11,4 +11,8 @@ updated: {{date}}
 
 ## Blocked
 
+## Known faults
+
+<!-- Noticed, not fixed yet: what, where, how bad. Delete the line once it is fixed. -->
+
 ## Open questions

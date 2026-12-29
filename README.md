@@ -45,10 +45,10 @@ You rarely have to type them. Claude calls them when they fit.
 ## What it looks like
 
 ```text
-CLAUDE.md                     six short rules, loaded in every session
+CLAUDE.md                     eight short rules, loaded in every session
 docs/
 ├─ index.md                   one line for each document, generated
-├─ status.md                  now, next, blocked, open questions
+├─ status.md                  now, next, blocked, known faults
 ├─ product.md                 what it is, and what it will not be
 ├─ architecture.md            the parts, and how they talk
 ├─ specs/chat.md              how one feature behaves
@@ -85,7 +85,7 @@ Measured on a real project with 45 documents, first made with acta 0.4 (1 token 
 | All documents | 90,700 |
 | The index | 1,900 |
 | The block in `CLAUDE.md`, 0.4 | 771 |
-| The block in `CLAUDE.md`, 1.0 | 188 |
+| The block in `CLAUDE.md`, 1.1 | 232 |
 
 Whatever a script can do is done by a script: building the index, numbering decisions, finding dead links, writing the agent log.
 
@@ -93,9 +93,17 @@ Whatever a script can do is done by a script: building the index, numbering deci
 
 An agent does not see your conversation, and it does not see other agents. With acta they hand work to each other through the job folder: the brief says what to do, notes carry the findings, reviews say what is missing.
 
-The log needs no agent to remember it. When one finishes, a hook saves its last message under `work/log/`. Text that looks like a known kind of access key is taken out first. The log is a file on your computer. acta sends nothing anywhere.
+The log needs no agent to remember it. When one finishes, a hook saves its report under `work/log/`, also from an agent in its own git worktree. The search agents built into Claude Code, such as `Explore`, are left out. Known kinds of access keys and passwords are taken out first, but no such filter is complete. The log is a file on your computer. acta sends nothing anywhere.
 
-Git ignores everything in `work/` except `work/.gitignore`. Commit that file, so that the notes stay private in every clone. To share them, delete it.
+Git ignores everything in `work/` except `work/.gitignore`. Commit that file, so that the notes stay private in every clone. To share them, delete it. In a project of somebody else, `/acta:check` tells you if the notes are shared.
+
+## What stays private
+
+Documents that git ignores stay out of `docs/index.md`, so nothing of them reaches the repository. `/acta:check` names them for you.
+
+## Next to Claude's own memory
+
+Claude Code also keeps [notes of its own](https://code.claude.com/docs/en/memory#auto-memory), on your computer and outside the project. They are good for how you like to work. What the project decided belongs in `docs/`, where git keeps it and other people and agents can read it.
 
 ## What it does not do
 

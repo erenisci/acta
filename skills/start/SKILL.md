@@ -27,8 +27,8 @@ The tool is `node "${CLAUDE_PLUGIN_ROOT}/scripts/acta.mjs"`, called `acta` below
 
 1. Run `acta init --language <language of the person>`. If `work/` is taken, add `--work jobs`.
 2. Write the documents of the first group in `documents.md` for which you have content, and from the second group only what this project needs now. Three good ones are better than ten thin ones.
-3. Existing documents stay where they are. Give each one a `summary` line so that the index can use it. Change nothing else in them without asking.
-4. Record choices that are already made with `acta decision <name>`, then fill the file.
+3. Existing documents stay where they are. Give each one a `summary` line so that the index can use it. Change nothing else in them without asking. Prices, contracts, legal drafts and personal data: `documents.md` says what to ask first.
+4. Record choices that are already made with `acta decision <name>`, then fill the file. Set `status: accepted` if the person made the choice. Leave `proposed` if you did, or if you only read it from the code and cannot tell.
 5. If changes in one area need a document (an API, a schema, balance values), add a rule that brings it up by itself, at most five in all:
 
    ```markdown

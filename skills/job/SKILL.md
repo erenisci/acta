@@ -21,8 +21,9 @@ Give each agent the path of the folder and say:
 > Read `<folder>/brief.md` first. Write your notes to `<folder>/<your name>.md`, and finished work to the place named in the brief. End with a short report: what you made, where it is, what you could not check.
 
 - The next agent gets the path of the previous notes, not your retelling of them.
+- An agent in its own git worktree does not see the job folder. Put the text of the brief into its prompt, and ask for its notes in the final report. The hook brings the report to the main folder.
 - A reviewer writes `review-1.md`, then `review-2.md`. It gets the brief and the work, not your opinion.
-- A hook saves every final report to the `log/` folder next to the jobs. Do not write reports down again. If an agent has finished and nothing appeared there, the hook is not running: say so once, and add reports with `node "${CLAUDE_PLUGIN_ROOT}/scripts/acta.mjs" log <agent> <report>`.
+- A hook saves every final report to the `log/` folder next to the jobs. Do not write reports down again. It leaves out the search agents built into Claude Code (`Explore`, `Plan`). If another agent has finished and nothing appeared there, the hook is not running: say so once, and add reports with `node "${CLAUDE_PLUGIN_ROOT}/scripts/acta.mjs" log <agent> <report>`.
 
 ## Close
 

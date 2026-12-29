@@ -7,7 +7,7 @@ CLAUDE.md                     level 1, every session: a few rules and the way to
 .claude/rules/<area>.md       level 1, only while matching files are open: "read docs/api.md first"
 docs/
   index.md                    level 2: one line for each document. Generated.
-  status.md                   level 2: now, next, blocked, open questions
+  status.md                   level 2: now, next, blocked, known faults, open questions
   product.md                  level 3: what it is, for whom, what it will not be
   architecture.md             level 3: the parts, how they talk, where things live
   specs/<feature>.md          level 3: how one feature behaves, and how to check it
