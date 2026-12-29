@@ -114,7 +114,7 @@ Type `/acta:start`. It finds the old files, keeps your documents where they are,
 | `audit` | `check` |
 | `design`, `design-prompt`, `preview`, `business`, `legal`, `legal-brief` | removed |
 
-To stay on the old version, use [commit `06621bf`](https://github.com/erenisci/acta/tree/06621bf44487feda973027dea436a25157863999).
+To stay on the old version, use [commit `6101769`](https://github.com/erenisci/acta/tree/61017695c5a3c11210960fb05e0ed7b330402dce).
 
 ## Contributing
 
