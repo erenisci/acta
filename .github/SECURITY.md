@@ -16,4 +16,4 @@ A kind of key that the log does not recognise is an ordinary fault. Open an issu
 - A hook runs `scripts/acta.mjs` with Node when an agent finishes. It looks for a project with acta, and without one it does nothing.
 - The script starts one other program, `git`, and makes no network connection.
 - It writes to `docs/`, to the work folder, and to `CLAUDE.md` or `AGENTS.md` of that project.
-- The four commands are instructions for Claude. They allow Claude to run that script without asking, and `/acta:sync` also `git log`, `git diff` and `git status`. Everything else follows your own permissions.
+- The four commands are instructions for Claude. They allow Claude to run that script without asking. Everything else follows your own permissions.

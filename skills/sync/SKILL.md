@@ -1,7 +1,7 @@
 ---
 name: sync
 description: Bring the project's documents up to date after finished work. Use after a feature, a fix that changed behaviour, a decision or a closed job, and before a release.
-allowed-tools: Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/acta.mjs" *), Bash(git log *), Bash(git diff *), Bash(git status *)
+allowed-tools: Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/acta.mjs" *)
 ---
 
 # Sync

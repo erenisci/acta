@@ -86,7 +86,7 @@ Building the index, numbering decisions, finding dead links and writing the log 
 ## What stays private
 
 - acta makes no network connection. It writes files into your project, and only in projects that have acta, also if somebody else set it up.
-- Git ignores everything in `work/` except `work/.gitignore`. Commit that file, so that this is true in every clone. To share the notes, delete it.
+- Git ignores everything in `work/` except `work/.gitignore`. Commit that file, so that this is true in every clone. To share the notes, delete it. Then the log is shared as well, with everything the agents report.
 - Known kinds of keys and passwords are taken out of the log. No such filter is complete.
 - Documents that git ignores are not quoted in the index.
 

@@ -293,6 +293,8 @@ export function init(root, { language, work } = {}) {
   const now = settings(root);
   const folder = work || now.work;
   folderName(folder);
+  // It is written into CLAUDE.md, so it has to be a name and not a sentence.
+  if (language && !/^[\p{L}\p{M} ()-]{2,40}$/u.test(language)) throw new Error(`Not the name of a language: ${language}`);
   const known = exists(indexFile(root)) && frontmatter(read(indexFile(root))).data.acta;
   const brain = brainFile(root);
   if (exists(brain) && blockState(read(brain)) === "broken") throw new Error(`${posix(path.relative(root, brain))}: ${REPAIR}. Nothing was changed.`);
@@ -396,6 +398,16 @@ function mainFolder(cwd) {
   return path.join(path.dirname(common), inside);
 }
 
+// On a computer with several accounts somebody else could put a docs/index.md above a shared folder such as /tmp and
+// collect reports there. Windows has no such numbers, and the folder the session was opened in was chosen by the person.
+function trusted(root) {
+  const me = process.getuid?.();
+  const opened = process.env.CLAUDE_PROJECT_DIR;
+  if (!me || (opened && path.resolve(opened) === root)) return true;
+  // Not through links: one could point at a file of the person.
+  return [path.join(root, "docs"), indexFile(root)].every((file) => [0, me].includes(fs.lstatSync(file).uid));
+}
+
 export function logFromHook(input) {
   const agent = input.agent_type;
   // Without a name it is not an agent but a helper of Claude Code itself, such as the one that suggests the next prompt.
@@ -404,7 +416,8 @@ export function logFromHook(input) {
   // belongs to the project the session was opened in. Claude Code names it in CLAUDE_PROJECT_DIR.
   const project = (dir) => {
     const main = dir && mainFolder(dir);
-    return (main && findRoot(main)) || (dir && findRoot(dir)) || null;
+    const root = (main && findRoot(main)) || (dir && findRoot(dir)) || null;
+    return root && trusted(root) ? root : null;
   };
   const root = project(input.cwd || process.cwd()) || project(process.env.CLAUDE_PROJECT_DIR);
   if (!root) return null;
@@ -534,19 +547,21 @@ const HELP = `acta, project memory for Claude Code
   log <agent> <text>                       add a report to the log by hand
   check [--json]                           find dead links, empty or oversized documents and forgotten jobs
 
-  --root <folder>                          work on another folder than the current one`;
+It works on the project you stand in.`;
 
 export function main(argv) {
   const options = {};
   const words = [];
   for (let i = 0; i < argv.length; i++) {
-    if (["--root", "--language", "--work"].includes(argv[i])) options[argv[i].slice(2)] = argv[++i];
+    if (["--language", "--work"].includes(argv[i])) options[argv[i].slice(2)] = argv[++i];
     else if (argv[i].startsWith("--")) options[argv[i].slice(2)] = true;
     else words.push(argv[i]);
   }
   const [command, ...rest] = words;
   if (!command || options.help) return console.log(HELP);
-  const base = path.resolve(options.root || ".");
+  // The skills may run this script without a question, so it must not reach into another folder.
+  if (options.root) throw new Error("--root is gone since 1.1.1. Go to the folder first.");
+  const base = process.cwd();
   if (command === "init") return console.log(init(base, options).join("\n"));
   const root = findRoot(base);
   if (!root) throw new Error("This project has no acta memory yet. Run: init");

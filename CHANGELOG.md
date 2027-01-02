@@ -14,6 +14,12 @@ Type `/acta:start` once in your projects: the block in `CLAUDE.md` has a new sen
 - `check` names commands that you can type, not those of the script.
 - `check` no longer asks for a summary line in documents that git ignores.
 
+### Security
+
+- `/acta:sync` no longer allows `git log`, `git diff` and `git status` by itself. With `--output` they can write a file anywhere.
+- The script works only on the project you stand in, `--root` is gone. `init` takes only a short name as the language, because it ends up in `CLAUDE.md`.
+- On a computer with several accounts, the hook skips a project that belongs to somebody else, unless the session was opened in it.
+
 ### Added
 
 - The block in `CLAUDE.md` asks Claude to tell you when the acta commands are missing. If acta was added from a folder on your computer and that folder was moved, Claude Code no longer loads it, and no report is saved.
