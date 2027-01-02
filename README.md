@@ -22,7 +22,7 @@ You need [Node.js](https://nodejs.org) 18 or newer. In Claude Code:
 /plugin install acta@acta
 ```
 
-Start a new session in your project and type `/acta:start`. It reads what is there, asks you a few questions at most, and writes the first documents. It also adds eight short rules to your `CLAUDE.md`, or to `AGENTS.md` if you have only that one. Documents you already have stay where they are, and nothing is committed.
+Start a new session in your project and type `/acta:start`. It reads what is there, asks you a few questions at most, and writes the first documents. It also adds eight short rules to your `CLAUDE.md`, or to `AGENTS.md` if you have only that one. Documents you already have stay where they are and get one line at the top, a summary for the index. Nothing is committed.
 
 To update, run `claude plugin update acta@acta` in a terminal. If the [changelog](CHANGELOG.md) says that the rules changed, type `/acta:start` once more in your projects.
 
@@ -76,7 +76,7 @@ The log needs no agent to remember it. When one finishes, a hook saves its repor
 
 | Loaded | Tokens |
 | - | -: |
-| In every session: the rules in `CLAUDE.md` | 255 |
+| In every session: the rules in `CLAUDE.md` | 260 |
 | In every session: the descriptions of the four commands | 250 |
 | Before a change: the index of [agent-kit](https://github.com/erenisci/agent-kit/tree/d799587/docs), 25 documents | 1,340 |
 | For comparison: all 25 documents | 15,900 |
@@ -87,7 +87,7 @@ Building the index, numbering decisions, finding dead links and writing the log 
 
 ## What stays private
 
-- acta makes no network connection. It writes files into your project, and only in projects where you ran `/acta:start`.
+- acta makes no network connection. It writes files into your project, and only in projects that have acta, also if somebody else set it up.
 - Git ignores everything in `work/` except `work/.gitignore`. Commit that file, so that this is true in every clone. To share the notes, delete it.
 - Known kinds of keys and passwords are taken out of the log. No such filter is complete.
 - Documents that git ignores are not quoted in the index.

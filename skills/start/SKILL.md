@@ -13,7 +13,7 @@ The tool is `node "${CLAUDE_PLUGIN_ROOT}/scripts/acta.mjs"`, called `acta` below
 
 ## 1. See which case it is
 
-- `docs/index.md` begins with `acta: 1`: it is **already set up**. Run `acta init`, which renews the rules in `CLAUDE.md` and the index and keeps every setting, then `acta check`. Say what changed and what `check` found. Write no documents, skip the steps below.
+- `docs/index.md` begins with `acta: 1`: it is **already set up**. Run `acta init`, which renews the rules in `CLAUDE.md` and the index and keeps every setting, then `acta check`. Say what changed and what `check` found. Write no documents, skip the steps below. Only if `.claude/acta.md` is still there, or the index lists nothing but `status.md`, an earlier start was not finished: say so and offer to go on.
 - `.claude/acta.md` exists: an acta 0.x project. Follow `${CLAUDE_SKILL_DIR}/upgrade.md`.
 - There is code or there are documents: **existing project**.
 - Neither: **new project**.
@@ -44,4 +44,4 @@ The tool is `node "${CLAUDE_PLUGIN_ROOT}/scripts/acta.mjs"`, called `acta` below
 
 ## 4. Finish
 
-Run `acta index --synced`, then `acta check`, and fix what it reports. Tell the person in a few sentences which documents exist now, what you assumed, and what is open.
+Run `acta index --synced`, then `acta check`, and fix what it reports. Tell the person in a few sentences which documents exist now, what you assumed, and what is open. Do not commit unless the person asked for it.

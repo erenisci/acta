@@ -160,6 +160,7 @@ test("the hook stays silent where it has no business", () => {
   const root = project();
   init(root);
   assert.equal(logFromHook({ cwd: root, agent_type: "Explore", last_assistant_message: "hi" }), null);
+  assert.equal(logFromHook({ cwd: root, agent_type: "web-fetch", last_assistant_message: "hi" }), null);
   for (const input of ["", "not json", "{}"]) {
     const done = spawnSync(process.execPath, [TOOL, "hook"], { input, encoding: "utf8", cwd: outside });
     assert.equal(done.status + done.stdout + done.stderr, "0");

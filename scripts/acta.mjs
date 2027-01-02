@@ -456,7 +456,7 @@ export function check(root, now = new Date()) {
   const block = blockState(brainText);
   if (block === "none") add("error", brain, "the acta block is missing, /acta:start writes it");
   else if (block === "broken") add("error", brain, REPAIR);
-  else if (!brainText.includes(brainBlock(root))) add("error", brain, "the acta block is from another version, /acta:start renews it");
+  else if (!brainText.includes(brainBlock(root))) add("error", brain, "the acta block is from another version. Update acta first if it is older than the block, then /acta:start renews it");
   const hiding = shadow(root, brain);
   if (hiding) add("error", brain, `Claude Code does not read this file while ${posix(path.relative(root, hiding))} exists. Add a line with @${posix(path.relative(root, brain))} to a CLAUDE.md in this folder`);
   const brainLines = brainText.split("\n").length;
