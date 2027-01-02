@@ -334,6 +334,49 @@ test("an agent in a git worktree reports to the main folder", () => {
   assert.equal(reports(inner), 1);
 });
 
+test("an agent that starts outside the project reports to the project of the session", () => {
+  const root = project();
+  const other = project();
+  const away = project();
+  init(root);
+  init(other);
+  const input = { cwd: away, agent_type: "reviewer", agent_id: "agent-abcdef", last_assistant_message: "Pass." };
+  const hook = (env, more = {}) => {
+    const { CLAUDE_PROJECT_DIR, ...clean } = process.env;
+    return spawnSync(process.execPath, [TOOL, "hook"], { input: JSON.stringify({ ...input, ...more }), env: { ...clean, ...env }, encoding: "utf8" });
+  };
+  const reports = (dir) => (fs.existsSync(path.join(dir, "work/log")) ? fs.readdirSync(path.join(dir, "work/log"), { recursive: true }).filter((f) => /agent|reviewer/.test(String(f))).length : 0);
+  hook({});
+  assert.equal(reports(root), 0);
+  hook({ CLAUDE_PROJECT_DIR: root });
+  assert.equal(reports(root), 1);
+  // An agent that works in another project with acta belongs there.
+  hook({ CLAUDE_PROJECT_DIR: root }, { cwd: other });
+  assert.deepEqual([reports(root), reports(other), reports(away)], [1, 1, 0]);
+  // The goodbye after a report that was handed over is not logged, here neither.
+  hook({ CLAUDE_PROJECT_DIR: root }, { hook_event_name: "PreToolUse", tool_name: "SubagentHandback", tool_input: { message: "Full." } });
+  hook({ CLAUDE_PROJECT_DIR: root }, { hook_event_name: "SubagentStop", last_assistant_message: "Bye." });
+  assert.equal(reports(root), 2);
+  // The session was opened in a worktree: the main folder gets the report.
+  const git = (...args) => execFileSync("git", ["-C", root, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { stdio: "ignore" });
+  git("init");
+  git("add", "-A");
+  git("commit", "-m", "one");
+  const tree = path.join(project(), "tree");
+  git("worktree", "add", tree);
+  hook({ CLAUDE_PROJECT_DIR: tree });
+  assert.deepEqual([reports(root), reports(tree)], [3, 0]);
+});
+
+test("a private document is not asked for a summary that no index will show", () => {
+  const root = project();
+  execFileSync("git", ["-C", root, "init"], { stdio: "ignore" });
+  put(root, ".gitignore", "docs/private/\n");
+  put(root, "docs/private/old.md", "# Old\n\nText.\n");
+  init(root);
+  assert.deepEqual(messages(root), ["info docs/private/old.md: ignored by git, so it is not in the index"]);
+});
+
 test("two reports in the same second are both kept", () => {
   const root = project();
   init(root);

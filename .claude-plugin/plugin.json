@@ -1,7 +1,7 @@
 {
   "name": "acta",
   "displayName": "acta",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Project memory for Claude Code: a small index Claude reads before it works, documents that stay true, and one place for everything your agents produce.",
   "author": {
     "name": "erenisci",

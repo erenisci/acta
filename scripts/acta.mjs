@@ -13,7 +13,7 @@ const START = "<!-- acta:index:start -->";
 const END = "<!-- acta:index:end -->";
 const LIMITS = { document: 200, status: 60, brain: 200, summary: 160 };
 const STALE_JOB_DAYS = 14;
-const QUIET_AGENTS = new Set(["Explore", "Plan", "claude-code-guide", "statusline-setup"]);
+const QUIET_AGENTS = new Set(["Explore", "Plan", "claude-code-guide", "statusline-setup", "web-fetch"]);
 const DECISION_STATES = ["proposed", "accepted", "superseded", "rejected", "deprecated"];
 
 // ---------- small helpers ----------
@@ -272,7 +272,7 @@ function blockState(text) {
   return starts === 1 && ends === 1 && text.indexOf(START) < text.indexOf(END) ? "one" : "broken";
 }
 
-const REPAIR = `the acta block has a missing or doubled marker. Repair it by hand, so that ${START} and ${END} each stand there once and only acta's own text is between them. Then run: acta init`;
+const REPAIR = `the acta block has a missing or doubled marker. Repair it by hand, so that ${START} and ${END} each stand there once and only acta's own text is between them. Then type /acta:start`;
 
 function writeBrain(root) {
   const file = inside(root, path.relative(root, brainFile(root)));
@@ -400,9 +400,13 @@ export function logFromHook(input) {
   const agent = input.agent_type;
   // Without a name it is not an agent but a helper of Claude Code itself, such as the one that suggests the next prompt.
   if (!agent || QUIET_AGENTS.has(agent)) return null;
-  const cwd = input.cwd || process.cwd();
-  const main = mainFolder(cwd);
-  const root = (main && findRoot(main)) || findRoot(cwd);
+  // An agent starts where Claude stands at that moment, and that can be a folder for temporary files. Then the report
+  // belongs to the project the session was opened in. Claude Code names it in CLAUDE_PROJECT_DIR.
+  const project = (dir) => {
+    const main = dir && mainFolder(dir);
+    return (main && findRoot(main)) || (dir && findRoot(dir)) || null;
+  };
+  const root = project(input.cwd || process.cwd()) || project(process.env.CLAUDE_PROJECT_DIR);
   if (!root) return null;
   // In auto mode an agent hands its report over with a tool call, and its last message can be only a goodbye.
   // Remember the call, so that nothing is logged twice. It has to be PreToolUse: SubagentStop fires while the call runs.
@@ -446,13 +450,13 @@ export function check(root, now = new Date()) {
   const docs = documents(root);
 
   // The index and the block in CLAUDE.md
-  if (read(indexFile(root)) !== buildIndex(root)) add("error", indexFile(root), "index is out of date, run: acta index");
+  if (read(indexFile(root)) !== buildIndex(root)) add("error", indexFile(root), "index is out of date, /acta:sync renews it");
   const brain = brainFile(root);
   const brainText = exists(brain) ? read(brain) : "";
   const block = blockState(brainText);
-  if (block === "none") add("error", brain, "the acta block is missing, run: acta init");
+  if (block === "none") add("error", brain, "the acta block is missing, /acta:start writes it");
   else if (block === "broken") add("error", brain, REPAIR);
-  else if (!brainText.includes(brainBlock(root))) add("error", brain, "the acta block is from another version, run: acta init");
+  else if (!brainText.includes(brainBlock(root))) add("error", brain, "the acta block is from another version, /acta:start renews it");
   const hiding = shadow(root, brain);
   if (hiding) add("error", brain, `Claude Code does not read this file while ${posix(path.relative(root, hiding))} exists. Add a line with @${posix(path.relative(root, brain))} to a CLAUDE.md in this folder`);
   const brainLines = brainText.split("\n").length;
@@ -475,13 +479,14 @@ export function check(root, now = new Date()) {
   }
 
   // Documents
-  for (const doc of localOnly(root, docs.filter(listed))) add("info", doc.file, "ignored by git, so it is not in the index");
+  const hidden = new Set(localOnly(root, docs.filter(listed)));
+  for (const doc of hidden) add("info", doc.file, "ignored by git, so it is not in the index");
   const numbers = new Map();
   for (const doc of docs.filter(listed)) {
     const body = withoutCode(doc.body).split("\n").filter((l) => l.trim() && !l.startsWith("#"));
     const empty = body.filter((l) => /\bTBD\b|\{\{\w+\}\}/.test(l)).length;
     if (doc.rel !== "status.md" && (!body.length || empty / body.length >= 0.4)) add("warning", doc.file, "mostly empty: fill it or delete it");
-    if (!doc.data.summary) add("warning", doc.file, "no summary line, so the index can only guess when to open it");
+    if (!doc.data.summary && !hidden.has(doc)) add("warning", doc.file, "no summary line, so the index can only guess when to open it");
     const lines = doc.body.trimEnd().split("\n").length;
     const limit = doc.rel === "status.md" ? LIMITS.status : LIMITS.document;
     if (lines > limit && !doc.rel.startsWith("research/")) add("warning", doc.file, `${lines} lines, split it or cut it below ${limit}`);

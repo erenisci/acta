@@ -2,9 +2,26 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.1.1] - 2027-01-02
+
+Type `/acta:start` once in your projects: the block in `CLAUDE.md` has a new sentence.
+
+### Fixed
+
+- The report of an agent was lost if Claude stood in a folder outside the project when it started the agent. It now goes to the project the session was opened in.
+- The log no longer holds the answers of `web-fetch`, a helper built into Claude Code.
+- `/acta:start` in a project that already has acta 1.x only renews the rules and the index. Before, its guide had no case for that.
+- `check` names commands that you can type, not those of the script.
+- `check` no longer asks for a summary line in documents that git ignores.
+
+### Added
+
+- The block in `CLAUDE.md` asks Claude to tell you when the acta commands are missing. If acta was added from a folder on your computer and that folder was moved, Claude Code no longer loads it, and no report is saved.
+- A [security policy](.github/SECURITY.md) that says how to report a hole in private.
+
 ## [1.1.0] - 2026-12-29
 
-Run `/acta:start` or `acta init` once in projects made with 1.0: the block in `CLAUDE.md` has two new rules.
+Type `/acta:start` once in projects made with 1.0: the block in `CLAUDE.md` has two new rules.
 
 ### Fixed
 
@@ -64,7 +81,8 @@ acta does one thing now: it is the memory of a project. The name is written in l
 
 ## 0.4.0 and earlier
 
-See the [commit history](https://github.com/erenisci/acta/commits/main).
+See the [commit history](https://github.com/erenisci/acta/commits/main). To stay on the last version before 1.0, use [commit `6101769`](https://github.com/erenisci/acta/tree/61017695c5a3c11210960fb05e0ed7b330402dce).
 
+[1.1.1]: https://github.com/erenisci/acta/releases/tag/v1.1.1
 [1.1.0]: https://github.com/erenisci/acta/releases/tag/v1.1.0
 [1.0.0]: https://github.com/erenisci/acta/releases/tag/v1.0.0

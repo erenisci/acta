@@ -1,6 +1,6 @@
 ---
 name: start
-description: Set up acta project memory in a new project, in one that already has code, or upgrade an acta 0.x project. Use when a project has no docs/index.md from acta.
+description: Set up acta project memory in a new project, in one that already has code, or renew it after an update of acta. Use when a project has no docs/index.md from acta, or acta:check says that the rules are from another version.
 argument-hint: "[what the project is]"
 allowed-tools: Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/acta.mjs" *)
 ---
@@ -13,6 +13,7 @@ The tool is `node "${CLAUDE_PLUGIN_ROOT}/scripts/acta.mjs"`, called `acta` below
 
 ## 1. See which case it is
 
+- `docs/index.md` begins with `acta: 1`: it is **already set up**. Run `acta init`, which renews the rules in `CLAUDE.md` and the index and keeps every setting, then `acta check`. Say what changed and what `check` found. Write no documents, skip the steps below.
 - `.claude/acta.md` exists: an acta 0.x project. Follow `${CLAUDE_SKILL_DIR}/upgrade.md`.
 - There is code or there are documents: **existing project**.
 - Neither: **new project**.

@@ -6,5 +6,5 @@
 - `{{work}}/` is the workshop: one folder per job, plus the agent log. Open it only when a job sends you there. An agent with a job writes its notes into that job's folder, and finished work where the project keeps such things.
 - A fault you notice but do not fix now goes under "Known faults" in `docs/status.md`.
 - Decisions and status belong in `docs/`, not in your own memory.
-- After a finished piece of work, run `/acta:sync`.
+- After a finished piece of work, run `/acta:sync`. If the acta commands are missing, tell the person: the plugin is not loaded (`claude plugin list` shows why), and no agent report is being saved.
 - Write documents in {{language}}.
