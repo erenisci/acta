@@ -1,134 +1,115 @@
-<div align="center">
-
-<img src=".claude-plugin/icon.png" width="96" height="96" alt="">
+<img src=".claude-plugin/icon.png" width="72" height="72" alt="">
 
 # acta
 
-**Project memory for Claude Code.**
+Persistent project memory for Claude Code, kept as Markdown files in your own repository.
 
-Claude knows what was decided, opens only the documents it needs,<br>
-and keeps everything your agents produce in one place.
+[![tests on Linux and Windows](https://github.com/erenisci/acta/actions/workflows/test.yml/badge.svg)](https://github.com/erenisci/acta/actions/workflows/test.yml)
 
-[![test](https://github.com/erenisci/acta/actions/workflows/test.yml/badge.svg)](https://github.com/erenisci/acta/actions/workflows/test.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE)
+A new session may not know why you chose Postgres, or that you took a feature out last month on purpose. acta is a plugin that writes such things down: what was decided and why, how each feature behaves, what is in progress, and what your agents reported.
 
-</div>
+Before Claude changes something, acta has it read an index with one line for each document, and open only those that match. Two lines from [a real one](https://github.com/erenisci/agent-kit/blob/d799587/docs/index.md):
 
----
-
-A new session has forgotten why you chose Postgres. It rebuilds the feature you took out last month. And if you work with several agents, their findings are scattered over chats that nobody can open again.
-
-acta gives a project a memory in plain Markdown files, inside your repository.
+> - [One reviewer instead of four](https://github.com/erenisci/agent-kit/blob/d799587/docs/decisions/0002-one-reviewer.md): One reviewer for every kind of work instead of four, because separate ones were not proved to find more.
+> - [The scanner is a tool of `security`](https://github.com/erenisci/agent-kit/blob/d799587/docs/decisions/0003-scanner-inside-security.md): The web scanner is a tool of security, not an agent, because it works only for web pages.
 
 ## Install
 
-In Claude Code:
+You need [Node.js](https://nodejs.org) 18 or newer. In Claude Code:
 
 ```
 /plugin marketplace add erenisci/acta
 /plugin install acta@acta
 ```
 
-Start a new session, then type `/acta:start` in your project. Needs [Node.js](https://nodejs.org) 18 or newer.
+Start a new session in your project and type `/acta:start`. It reads what is there, asks you a few questions at most, and writes the first documents. It also adds eight short rules to your `CLAUDE.md`, or to `AGENTS.md` if you have only that one. Documents you already have stay where they are, and nothing is committed.
+
+To update, run `claude plugin update acta@acta` in a terminal. If the [changelog](CHANGELOG.md) says that the rules changed, type `/acta:start` once more in your projects.
 
 ## Four commands
 
-| Command | When | What happens |
+| Command | When | What it does |
 | - | - | - |
-| `/acta:start` | once | Sets up the memory, for a new project or from existing code |
-| `/acta:job` | before you hand work to agents | Opens a folder with a brief, and closes it with a result |
-| `/acta:sync` | after finished work | Brings the documents it affects up to date |
-| `/acta:check` | whenever you doubt them | Compares documents with the code. Changes nothing. |
+| `/acta:start` | once in a project | Sets up the memory, for a new project or from existing code |
+| `/acta:sync` | after finished work | Brings the documents that the work touched up to date |
+| `/acta:check` | when you doubt them | Compares the documents with the code and with each other. Changes nothing. |
+| `/acta:job` | before work for agents | Opens a folder with a brief, and closes it with a result |
 
-You rarely have to type them. Claude calls them when they fit.
+Claude can also call them by itself when they fit.
 
-## What it looks like
+## If you work with Claude alone
+
+`/acta:start` once and `/acta:sync` after finished work are enough. You get documents that you can read, correct and review like code:
 
 ```text
-CLAUDE.md                     eight short rules, loaded in every session
 docs/
-├─ index.md                   one line for each document, generated
-├─ status.md                  now, next, blocked, known faults
-├─ product.md                 what it is, and what it will not be
-├─ architecture.md            the parts, and how they talk
-├─ specs/chat.md              how one feature behaves
-├─ decisions/0001-godot.md    one decision, why, and what was not chosen
-└─ research/room-tone.md      findings that later work builds on
-work/                         the workshop, not in git
+├─ index.md         one line for each document, generated
+├─ status.md        now, next, blocked, known faults, open questions
+├─ product.md       what it is, and what it will not be
+├─ architecture.md  the parts, and how they talk
+├─ specs/           how each feature behaves, also those removed on purpose
+├─ decisions/       one file for each decision: why, and what was not chosen
+└─ research/        findings that later work builds on
+```
+
+A document starts when there is something to write, so a small project can do with three. All rules stand in [`format/layout.md`](format/layout.md).
+
+There is also a folder `work/`. Claude starts agents by itself too, and their reports are kept there.
+
+## If you work with many agents
+
+An agent sees neither your conversation nor the work of the others. With acta they hand work over in files:
+
+```text
+work/
 ├─ 2026-12-25-login-screen/
-│  ├─ brief.md                what was asked, what is settled
-│  ├─ researcher.md           notes of one agent
-│  ├─ review-1.md             each review round
-│  └─ result.md               what was made, and where it is
-└─ log/
-   ├─ 2026-12.md              one line for each finished agent
-   └─ 2026-12/                their full reports
+│  ├─ brief.md      what was asked, what is settled, when it is done
+│  ├─ researcher.md notes of one agent, for the next one
+│  ├─ review-1.md   each round of review
+│  └─ result.md     what was made, and what nobody checked
+└─ log/             the final report of every agent, and a list of them
 ```
 
-Documents appear when there is something to write. The complete rules are in [`format/layout.md`](format/layout.md).
+The log needs no agent to remember it. When one finishes, a hook saves its report, also if it worked in its own git worktree. Built-in helpers such as `Explore` and `Plan` are left out. What must outlive a job is moved to `docs/` by `/acta:sync`.
 
-## Why it stays small
+## What it costs
 
-Long instruction files do not help. In [one study](https://arxiv.org/abs/2602.11988), generated context files raised the cost by more than 20% without making agents more successful. So acta loads as little as possible, and one level leads to the next:
-
-```mermaid
-flowchart LR
-    A["CLAUDE.md<br/>always"] --> B["docs/index.md<br/>before a change"]
-    B --> C["the one or two<br/>documents that match"]
-    D["work/"] -. "/acta:sync moves<br/>what must last" .-> C
-```
-
-Measured on a real project with 45 documents, first made with acta 0.4 (1 token counted as 4 characters):
-
-| | Tokens |
+| Loaded | Tokens |
 | - | -: |
-| All documents | 90,700 |
-| The index | 1,900 |
-| The block in `CLAUDE.md`, 0.4 | 771 |
-| The block in `CLAUDE.md`, 1.1 | 232 |
+| In every session: the rules in `CLAUDE.md` | 255 |
+| In every session: the descriptions of the four commands | 250 |
+| Before a change: the index of [agent-kit](https://github.com/erenisci/agent-kit/tree/d799587/docs), 25 documents | 1,340 |
+| For comparison: all 25 documents | 15,900 |
 
-Whatever a script can do is done by a script: building the index, numbering decisions, finding dead links, writing the agent log.
+The second line is the estimate of `claude plugin details acta`. The others count 4 characters as one token. A command costs more when it runs, because it reads your documents and code.
 
-## Working with agents
-
-An agent does not see your conversation, and it does not see other agents. With acta they hand work to each other through the job folder: the brief says what to do, notes carry the findings, reviews say what is missing.
-
-The log needs no agent to remember it. When one finishes, a hook saves its report under `work/log/`, also from an agent in its own git worktree. The search agents built into Claude Code, such as `Explore`, are left out. Known kinds of access keys and passwords are taken out first, but no such filter is complete. The log is a file on your computer. acta sends nothing anywhere.
-
-Git ignores everything in `work/` except `work/.gitignore`. Commit that file, so that the notes stay private in every clone. To share them, delete it. In a project of somebody else, `/acta:check` tells you if the notes are shared.
+Building the index, numbering decisions, finding dead links and writing the log is the work of a script, not of the model.
 
 ## What stays private
 
-Documents that git ignores stay out of `docs/index.md`, so nothing of them reaches the repository. `/acta:check` names them for you.
-
-## Next to Claude's own memory
-
-Claude Code also keeps [notes of its own](https://code.claude.com/docs/en/memory#auto-memory), on your computer and outside the project. They are good for how you like to work. What the project decided belongs in `docs/`, where git keeps it and other people and agents can read it.
+- acta makes no network connection. It writes files into your project, and only in projects where you ran `/acta:start`.
+- Git ignores everything in `work/` except `work/.gitignore`. Commit that file, so that this is true in every clone. To share the notes, delete it.
+- Known kinds of keys and passwords are taken out of the log. No such filter is complete.
+- Documents that git ignores are not quoted in the index.
 
 ## What it does not do
 
 - It does not make Claude obey. Rules in `CLAUDE.md` are advice. If something must never happen, use a [hook](https://code.claude.com/docs/en/hooks) or a permission rule.
 - It does not know whether a document is true. `/acta:check` compares, you decide.
-- It does not design, review code, or give legal advice.
+- It is not proved to make Claude's work better. Nobody has measured that for acta. [One study](https://arxiv.org/abs/2602.11988) found that context files in general raised the cost by over 20% and did not help agents to solve more tasks. That is why acta loads so little by itself.
+- It does not replace [Claude's own memory](https://code.claude.com/docs/en/memory#auto-memory), which lies on your computer, outside the project. That is a good place for how you like to work. What the project decided belongs in `docs/`, where git keeps it and others can read it.
 
-## Coming from 0.x
+## Remove it
 
-Type `/acta:start`. It finds the old files, keeps your documents where they are, and asks before anything is deleted.
+Run `claude plugin uninstall acta@acta` and delete the part between the two `acta:index` comments in `CLAUDE.md`. The documents are ordinary Markdown and stay yours.
 
-| Before | Now |
-| - | - |
-| `init`, `build`, `adopt` | `start` |
-| `track` | `sync` |
-| `audit` | `check` |
-| `design`, `design-prompt`, `preview`, `business`, `legal`, `legal-brief` | removed |
+## Help, and how to help
 
-To stay on the old version, use [commit `6101769`](https://github.com/erenisci/acta/tree/61017695c5a3c11210960fb05e0ed7b330402dce).
+Something is wrong or unclear: [open an issue](https://github.com/erenisci/acta/issues). A security hole: [report it in private](.github/SECURITY.md). To change something: [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Contributing
+Projects made with acta 0.x: type `/acta:start`, it asks before anything is deleted. [What changed](CHANGELOG.md#100---2026-12-25).
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
-
-Reading a catalogue before a change and updating it afterwards, and keeping a record of removed features, are ideas acta shares with [source-of-truth](https://github.com/ngocquang/source-of-truth).
+acta shares two ideas with [source-of-truth](https://github.com/ngocquang/source-of-truth): reading a catalogue before a change and updating it afterwards, and keeping a record of removed features.
 
 ## License
 

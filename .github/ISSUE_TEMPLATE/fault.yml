@@ -1,0 +1,26 @@
+name: Something is wrong
+description: A command did the wrong thing, a report is missing, or a guide is unclear.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Everybody can read this. Leave out keys, names and private text from your documents or the agent log.
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do?
+      description: The command you typed, or the sentence in the guide.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      description: Your system, and what `claude --version`, `node --version` and `claude plugin list` say about Claude Code, Node and acta. Not needed for a guide.
+      placeholder: Windows 11, Claude Code 2.x, Node 24, acta 1.x

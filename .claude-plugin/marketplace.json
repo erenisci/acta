@@ -11,7 +11,7 @@
     {
       "name": "acta",
       "source": "./",
-      "description": "Project memory for Claude Code: a small index Claude reads before it works, documents that stay true, and one place for everything your agents produce.",
+      "description": "Persistent project memory for Claude Code. A plugin that keeps decisions, specs and documentation as Markdown in your repository, with a log of agent reports.",
       "category": "development",
       "homepage": "https://github.com/erenisci/acta"
     }

@@ -2,7 +2,7 @@
   "name": "acta",
   "displayName": "acta",
   "version": "1.1.1",
-  "description": "Project memory for Claude Code: a small index Claude reads before it works, documents that stay true, and one place for everything your agents produce.",
+  "description": "Persistent project memory for Claude Code. A plugin that keeps decisions, specs and documentation as Markdown in your repository, with a log of agent reports.",
   "author": {
     "name": "erenisci",
     "url": "https://github.com/erenisci"
@@ -10,5 +10,5 @@
   "homepage": "https://github.com/erenisci/acta",
   "repository": "https://github.com/erenisci/acta",
   "license": "MIT",
-  "keywords": ["project-memory", "documentation", "subagents", "decision-records", "context-engineering"]
+  "keywords": ["project-memory", "persistent-memory", "documentation", "decision-records", "subagents", "context-engineering"]
 }
