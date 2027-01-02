@@ -1,5 +1,3 @@
-<img src=".claude-plugin/icon.png" width="72" height="72" alt="">
-
 # acta
 
 Persistent project memory for Claude Code, kept as Markdown files in your own repository.
